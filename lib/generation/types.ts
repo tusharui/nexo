@@ -1,0 +1,40 @@
+export interface GenerationSource {
+  sourceId: string;
+  chunkId: string;
+  documentId: string;
+  documentName: string;
+  content: string;
+  pageNumber?: number;
+  sectionHeading?: string;
+  score: number;
+}
+
+export interface GenerationCitation {
+  sourceId: string;
+  chunkId: string;
+  documentId: string;
+  documentName: string;
+  pageNumber?: number;
+  quote?: string;
+}
+
+export interface GenerationResult {
+  answer: string;
+  citations: GenerationCitation[];
+  insufficientContext: boolean;
+}
+
+export interface GenerationConfig {
+  model: string;
+  temperature: number;
+  maxOutputTokens: number;
+  maxContextCharacters: number;
+  requestTimeoutMs: number;
+  maxRetries: number;
+  retryDelayMs: number;
+}
+
+export interface ConversationMessage {
+  role: "user" | "assistant";
+  content: string;
+}

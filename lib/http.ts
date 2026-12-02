@@ -13,6 +13,7 @@ import {
 import { FileValidationError } from "@/lib/documents/file-validation";
 import { DocumentCleanupError } from "@/lib/documents/service";
 import { RetrievalError } from "@/lib/retrieval/errors";
+import { GenerationError } from "@/lib/generation/errors";
 import { RateLimitError } from "@/lib/rate-limit";
 
 export class HttpError extends Error {
@@ -109,6 +110,23 @@ export function apiErrorResponse(error: unknown): NextResponse {
           : error.code === "NOT_FOUND" || error.code === "CONTENT_MISSING"
             ? 404
             : error.code === "EMBEDDING_FAILED" || error.code === "SEARCH_FAILED"
+              ? 502
+              : 500;
+    return NextResponse.json(
+      { error: { code: error.code, message: error.message } },
+      { status },
+    );
+  }
+
+  if (error instanceof GenerationError) {
+    const status =
+      error.code === "INVALID_INPUT"
+        ? 400
+        : error.code === "UNAUTHORIZED"
+          ? 403
+          : error.code === "NOT_FOUND"
+            ? 404
+            : error.code === "RATE_LIMITED" || error.code === "TIMEOUT"
               ? 502
               : 500;
     return NextResponse.json(
