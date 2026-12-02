@@ -3,15 +3,9 @@ export type EvalIntent = "semantic" | "keyword" | "error" | "acronym" | "product
 export interface EvalCase {
   query: string;
   intent: EvalIntent;
-  /** Text fragments used to resolve ground-truth chunk IDs from Neon. */
   markers: string[];
 }
 
-/**
- * Small, realistic NEXO evaluation set. Ground truth is resolved from chunk
- * text at run time, so it must be reviewed against the corpus before results
- * are used to make a retrieval decision.
- */
 export const evaluationDataset: EvalCase[] = [
   {
     query: "How does NEXO keep documents from different teams separate?",

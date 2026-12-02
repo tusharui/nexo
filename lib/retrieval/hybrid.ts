@@ -62,12 +62,6 @@ function failureCode(error: unknown): string {
   return "INTERNAL_ERROR";
 }
 
-/**
- * Hybrid retrieval entry point. Authorization is resolved from the
- * authenticated user before any retrieval happens; org/KB IDs are never taken
- * from the request. Dense and keyword retrieval run concurrently and one
- * failing method never blocks the other.
- */
 export async function hybridRetrieve(
   input: RetrievalQueryInput,
   overrides: Partial<HybridRetrievalDeps> = {},

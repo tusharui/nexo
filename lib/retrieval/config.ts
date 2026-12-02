@@ -70,7 +70,6 @@ function envLanguage(name: string, fallback: KeywordLanguage): KeywordLanguage {
   return parsed.success ? parsed.data : fallback;
 }
 
-/** Environment values are normalized here; all values are still Zod-validated on resolve. */
 export const defaultHybridRetrievalConfig: HybridRetrievalConfig = {
   mode: envMode("NEXO_RETRIEVAL_MODE", "hybrid"),
   denseTopK: envInt("NEXO_DENSE_TOP_K", 5, 1, 20),

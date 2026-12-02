@@ -39,7 +39,6 @@ export interface HybridRetrievalLogFields {
   failures: Array<{ method: RetrievalSource | "embedding"; code: string }>;
 }
 
-/** Structured, content-free observability for hybrid retrieval. */
 export function logHybridRetrieval(fields: HybridRetrievalLogFields): void {
   console.info(
     JSON.stringify({

@@ -1,3 +1,4 @@
+import "dotenv/config";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Prisma } from "@/lib/generated/prisma/client";
@@ -75,8 +76,8 @@ test("parameterizes the query and queries both language and simple vectors", asy
   );
 
   const query = queries[0]!;
-  assert.match(query.sql, /websearch_to_tsquery\('english'::regconfig, \$/);
-  assert.match(query.sql, /websearch_to_tsquery\('simple'::regconfig, \$/);
+  assert.match(query.sql, /websearch_to_tsquery\('english'::regconfig, \?\)/);
+  assert.match(query.sql, /websearch_to_tsquery\('simple'::regconfig, \?\)/);
   assert.match(query.sql, /ts_rank_cd/);
   assert.ok(query.values.includes("' OR 1=1 --"));
   assert.ok(!query.sql.includes("OR 1=1"));
@@ -91,11 +92,11 @@ test("writes tenant, knowledge-base, document and status filters into SQL", () =
     documentId,
     language: "english",
   });
-  assert.match(query.sql, /kb\."organizationId" = \$/);
-  assert.match(query.sql, /kb\."id" = \$/);
-  assert.match(query.sql, /d\."id" = \$/);
+  assert.match(query.sql, /kb\."organizationId" = \?::uuid/);
+  assert.match(query.sql, /kb\."id" = \?::uuid/);
+  assert.match(query.sql, /d\."id" = \?::uuid/);
   assert.match(query.sql, /d\."status" IN \('INDEXED', 'COMPLETED'\)/);
-  assert.match(query.sql, /LIMIT \$/);
+  assert.match(query.sql, /LIMIT \?::int/);
   assert.ok(query.values.includes(organizationId));
   assert.ok(query.values.includes(knowledgeBaseId));
   assert.ok(query.values.includes(documentId));

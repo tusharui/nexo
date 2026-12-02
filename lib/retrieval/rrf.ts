@@ -15,11 +15,6 @@ interface FusedEntry {
 
 export const DEFAULT_RRF_CONSTANT = 60;
 
-/**
- * Reciprocal Rank Fusion. Ranks are 1-based positions in each input list and
- * scores from different systems are never combined directly. The result is
- * deterministic: fused score descending, then first-seen order (dense first).
- */
 export function fuseRrf(options: RrfOptions): RetrievedChunk[] {
   const dense = options.dense ?? [];
   const keyword = options.keyword ?? [];
@@ -79,7 +74,6 @@ export function fuseRrf(options: RrfOptions): RetrievedChunk[] {
         chunk.originalScore = item.score;
         chunk.retrievalSource = source;
       }
-      // Prefer content/metadata from the first (higher-ranked) contribution.
     }
   };
 

@@ -40,12 +40,6 @@ export interface RetrievedChunkMetadata {
   characterCount?: number;
 }
 
-/**
- * Canonical shape used by both retrieval systems and by RRF.
- * `score` is the native score for single-source retrieval and the fused RRF
- * score for hybrid retrieval. `originalScore`/`originalRank` always refer to
- * the best-ranked contributing source and are kept for debugging/evaluation.
- */
 export interface RetrievedChunk {
   chunkId: string;
   documentId: string;
