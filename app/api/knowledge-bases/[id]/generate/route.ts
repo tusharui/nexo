@@ -2,12 +2,14 @@ import { z } from "zod";
 import { NextResponse } from "next/server";
 import { connection } from "next/server";
 import { generateGroundedAnswer } from "@/lib/generation/service";
+import { retrievalFilterInputSchema } from "@/lib/retrieval/filters/schema";
 import { apiErrorResponse, parseRequest, requireUserId } from "@/lib/http";
 
 const requestSchema = z.object({
   query: z.string().trim().min(1).max(1000),
   topK: z.number().int().positive().max(20).optional(),
   documentId: z.uuid().optional(),
+  filters: retrievalFilterInputSchema.optional(),
   retrievalMode: z.enum(["hybrid", "dense", "keyword"]).optional(),
 });
 
@@ -33,6 +35,7 @@ export async function POST(request: Request, context: RouteContext) {
       query: body.query,
       topK: body.topK,
       documentId: body.documentId,
+      filters: body.filters,
       retrievalMode: body.retrievalMode,
     });
 

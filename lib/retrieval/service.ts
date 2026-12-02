@@ -13,6 +13,7 @@ import { resolveEmbeddingConfig } from "@/lib/embeddings/config";
 import { buildQdrantFilter } from "@/lib/retrieval/filters/qdrant";
 import { chunkMatchesResolvedFilters } from "@/lib/retrieval/filters/match";
 import { mergedDocumentIds, resolveRetrievalFilters } from "@/lib/retrieval/filters/schema";
+import type { ResolvedRetrievalFilters } from "@/lib/retrieval/filters/types";
 import type {
   RetrievedChunk,
   RetrievalConfig,

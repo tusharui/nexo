@@ -11,6 +11,7 @@ import type {
 } from "@/lib/generation/types";
 import type {
   RetrievedChunk,
+  RetrievalFilters,
   RetrievalMode,
   RetrievalQueryInput,
 } from "@/lib/retrieval/types";
@@ -58,6 +59,7 @@ export async function generateGroundedAnswer(
     knowledgeBaseId: string;
     query: string;
     documentId?: string;
+    filters?: RetrievalFilters;
     topK?: number;
     retrievalMode?: RetrievalMode;
     history?: Array<{ role: "user" | "assistant"; content: string }>;
@@ -74,7 +76,7 @@ export async function generateGroundedAnswer(
     userId: params.userId,
     query: params.query,
     knowledgeBaseId: params.knowledgeBaseId,
-    filters: params.documentId ? { documentId: params.documentId } : undefined,
+    filters: { ...(params.filters ?? {}), ...(params.documentId ? { documentId: params.documentId } : {}) },
     config: params.topK ? { topK: params.topK } : undefined,
     mode: params.retrievalMode,
     hybridConfig: params.topK

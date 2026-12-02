@@ -7,6 +7,7 @@ import { extractAnswerDelta } from "@/lib/generation/stream";
 import { apiErrorResponse, parseRequest, requireUserId } from "@/lib/http";
 import { NotFoundError } from "@/lib/db/access";
 import { RetrievalError } from "@/lib/retrieval/errors";
+import { retrievalFilterInputSchema } from "@/lib/retrieval/filters/schema";
 
 const paramsSchema = z.object({ id: z.uuid() });
 const querySchema = z.object({ organizationId: z.uuid() });
@@ -14,6 +15,7 @@ const bodySchema = z.object({
   content: z.string().trim().min(1).max(4000),
   topK: z.number().int().positive().max(20).optional(),
   documentId: z.uuid().optional(),
+  filters: retrievalFilterInputSchema.optional(),
   retrievalMode: z.enum(["hybrid", "dense", "keyword"]).optional(),
 });
 
@@ -81,6 +83,7 @@ export async function POST(request: Request, context: RouteContext) {
             knowledgeBaseId,
             query: body.content,
             documentId: body.documentId,
+            filters: body.filters,
             topK: body.topK,
             retrievalMode: body.retrievalMode,
             abortSignal: controllerAbort.signal,

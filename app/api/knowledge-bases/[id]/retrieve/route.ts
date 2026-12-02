@@ -2,12 +2,14 @@ import { z } from "zod";
 import { NextResponse } from "next/server";
 import { connection } from "next/server";
 import { hybridRetrieve } from "@/lib/retrieval/hybrid";
+import { retrievalFilterInputSchema } from "@/lib/retrieval/filters/schema";
 import { apiErrorResponse, parseRequest, requireUserId } from "@/lib/http";
 
 const requestSchema = z.object({
   query: z.string().trim().min(1).max(1000),
   topK: z.number().int().positive().max(20).optional(),
   documentId: z.uuid().optional(),
+  filters: retrievalFilterInputSchema.optional(),
   retrievalMode: z.enum(["hybrid", "dense", "keyword"]).optional(),
 });
 
@@ -31,7 +33,7 @@ export async function POST(request: Request, context: RouteContext) {
       userId,
       query: body.query,
       knowledgeBaseId,
-      filters: body.documentId ? { documentId: body.documentId } : undefined,
+      filters: { ...(body.filters ?? {}), ...(body.documentId ? { documentId: body.documentId } : {}) },
       mode: body.retrievalMode,
       hybridConfig: body.topK
         ? {

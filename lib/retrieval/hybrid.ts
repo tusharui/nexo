@@ -181,11 +181,9 @@ export async function hybridRetrieve(
     shouldKeyword
       ? time(() =>
           deps.searchKeyword({
-            organizationId: knowledgeBase.organizationId,
-            knowledgeBaseId: knowledgeBase.id,
+            ...filters,
             query,
             limit: config.keywordTopK,
-            documentId: input.filters?.documentId,
             language: config.language,
           }),
         )
@@ -202,6 +200,7 @@ export async function hybridRetrieve(
       diagnostics.dense.succeeded = true;
       diagnostics.dense.durationMs = denseSettled.value.durationMs;
       diagnostics.dense.resultCount = denseValue.results.length;
+      diagnostics.dense.filteredOutCount = denseValue.diagnostics?.dense?.filteredOutCount ?? 0;
     } else {
       const code =
         denseSettled.status === "rejected" ? failureCode(denseSettled.reason) : "INTERNAL_ERROR";
