@@ -45,8 +45,8 @@ function result(chunks: RetrievedChunk[]) {
     diagnostics: {
       mode: "hybrid" as const,
       totalDurationMs: 1,
-      dense: { attempted: true, succeeded: true, durationMs: 1, resultCount: chunks.length },
-      keyword: { attempted: true, succeeded: true, durationMs: 1, resultCount: chunks.length },
+      dense: { attempted: true, succeeded: true, durationMs: 1, resultCount: chunks.length, filteredOutCount: 0 },
+      keyword: { attempted: true, succeeded: true, durationMs: 1, resultCount: chunks.length, filteredOutCount: 0 },
       fusedCount: chunks.length,
       degraded: false,
       failures: [],
@@ -63,6 +63,7 @@ function makeDeps(overrides: Record<string, unknown> = {}) {
       name: "Docs",
     }),
     verifyDocumentInKnowledgeBase: async () => true,
+    verifyDocumentsInKnowledgeBase: async (ids: string[]) => ids,
     embedQuery: async () => ({ status: "SUCCESS", vector: [0.1] }),
     retrieveDense: async (input: unknown, options: unknown) => {
       calls.denseInput = input;
