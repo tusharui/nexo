@@ -21,6 +21,15 @@ export interface GenerationDeps {
       maxOutputTokens: number;
       requestTimeoutMs: number;
     }): Promise<string>;
+    stream(params: {
+      model: string;
+      systemInstruction: string;
+      userPrompt: string;
+      temperature: number;
+      maxOutputTokens: number;
+      requestTimeoutMs: number;
+      onToken: (text: string) => void;
+    }): Promise<string>;
   };
   config: Partial<GenerationConfig>;
 }
@@ -42,6 +51,8 @@ export async function generateGroundedAnswer(
     documentId?: string;
     topK?: number;
     history?: Array<{ role: "user" | "assistant"; content: string }>;
+    onToken?: (text: string) => void;
+    abortSignal?: AbortSignal;
     overrides?: Partial<GenerationDeps>;
   },
   overrides?: Partial<GenerationDeps>,
@@ -67,7 +78,7 @@ export async function generateGroundedAnswer(
     };
   }
 
-  const raw = await deps.client.generate({
+  const generateParams = {
     model: config.model,
     systemInstruction: buildSystemInstruction(),
     userPrompt: buildUserPrompt({
@@ -78,10 +89,18 @@ export async function generateGroundedAnswer(
     temperature: config.temperature,
     maxOutputTokens: config.maxOutputTokens,
     requestTimeoutMs: config.requestTimeoutMs,
-  }).catch((error: unknown) => {
-    if (error instanceof GenerationError) throw error;
-    throw new GenerationError("GEMINI_ERROR", "Grounded generation failed", true);
-  });
+    abortSignal: params.abortSignal,
+  };
+
+  const raw = params.onToken
+    ? await deps.client.stream({ ...generateParams, onToken: params.onToken }).catch((error: unknown) => {
+        if (error instanceof GenerationError) throw error;
+        throw new GenerationError("GEMINI_ERROR", "Grounded generation failed", true);
+      })
+    : await deps.client.generate(generateParams).catch((error: unknown) => {
+        if (error instanceof GenerationError) throw error;
+        throw new GenerationError("GEMINI_ERROR", "Grounded generation failed", true);
+      });
 
   let parsed: { answer: string; citations: Array<{ source_id: string; chunk_id: string; document_id: string; page_number?: number; quote?: string }>; insufficient_context: boolean };
   try {

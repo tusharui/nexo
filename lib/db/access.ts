@@ -273,13 +273,52 @@ export async function getConversation(
   });
 }
 
+export async function getConversationWithMessages(
+  organizationId: string,
+  userId: string,
+  conversationId: string,
+) {
+  await requireMembership(organizationId, userId);
+  return prisma.conversation.findFirst({
+    where: { id: conversationId, organizationId, userId },
+    include: {
+      messages: {
+        orderBy: { createdAt: "asc" },
+        include: { citations: { orderBy: { createdAt: "asc" } } },
+      },
+    },
+  });
+}
+
+export async function deleteConversationForMember(
+  organizationId: string,
+  userId: string,
+  conversationId: string,
+) {
+  await requireMembership(organizationId, userId);
+  const conversation = await prisma.conversation.findFirst({
+    where: { id: conversationId, organizationId, userId },
+    select: { id: true },
+  });
+  if (!conversation) {
+    throw new NotFoundError("Conversation not found in this organization");
+  }
+  await prisma.conversation.delete({ where: { id: conversation.id } });
+  return conversation;
+}
+
 export async function listConversations(
   organizationId: string,
   userId: string,
+  knowledgeBaseId?: string,
 ) {
   await requireMembership(organizationId, userId);
   return prisma.conversation.findMany({
-    where: { organizationId, userId },
+    where: {
+      organizationId,
+      userId,
+      ...(knowledgeBaseId ? { knowledgeBaseId } : {}),
+    },
     orderBy: { createdAt: "desc" },
   });
 }

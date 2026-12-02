@@ -33,6 +33,9 @@ export default function RootLayout({
             <Link href="/dashboard" className="font-semibold">
               Recallix
             </Link>
+            <Link href="/chat" className="text-sm text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100">
+              Chat
+            </Link>
             <Suspense>
               <Show when="signed-out">
                 <SignInButton />

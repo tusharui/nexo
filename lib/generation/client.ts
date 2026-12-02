@@ -11,6 +11,17 @@ export interface GeminiGenerationClient {
     temperature: number;
     maxOutputTokens: number;
     requestTimeoutMs: number;
+    abortSignal?: AbortSignal;
+  }): Promise<string>;
+  stream(params: {
+    model: string;
+    systemInstruction: string;
+    userPrompt: string;
+    temperature: number;
+    maxOutputTokens: number;
+    requestTimeoutMs: number;
+    onToken: (text: string) => void;
+    abortSignal?: AbortSignal;
   }): Promise<string>;
 }
 
@@ -24,6 +35,9 @@ export function createGeminiGenerationClient(apiKey = process.env.GEMINI_API_KEY
     async generate(params) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), params.requestTimeoutMs);
+      const signal = params.abortSignal
+        ? AbortSignal.any([controller.signal, params.abortSignal])
+        : controller.signal;
       try {
         const response = await client.models.generateContent({
           model: params.model,
@@ -33,7 +47,7 @@ export function createGeminiGenerationClient(apiKey = process.env.GEMINI_API_KEY
             responseMimeType: "application/json",
             temperature: params.temperature,
             maxOutputTokens: params.maxOutputTokens,
-            abortSignal: controller.signal,
+            abortSignal: signal,
           },
         });
         const text = response.text?.trim();
@@ -41,6 +55,50 @@ export function createGeminiGenerationClient(apiKey = process.env.GEMINI_API_KEY
           throw new GenerationError("EMPTY_RESPONSE", "Gemini returned an empty response", true);
         }
         return text;
+      } catch (error) {
+        if (error instanceof GenerationError) throw error;
+        if (error instanceof Error && error.name === "AbortError") {
+          throw new GenerationError("TIMEOUT", "Gemini request timed out", true);
+        }
+        const status = (error as { status?: unknown }).status;
+        if (status === 429) {
+          throw new GenerationError("RATE_LIMITED", "Gemini rate limit exceeded", true);
+        }
+        throw new GenerationError("GEMINI_ERROR", "Gemini generation failed", true);
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+    async stream(params) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), params.requestTimeoutMs);
+      const signal = params.abortSignal
+        ? AbortSignal.any([controller.signal, params.abortSignal])
+        : controller.signal;
+      let raw = "";
+      try {
+        const stream = await client.models.generateContentStream({
+          model: params.model,
+          contents: params.userPrompt,
+          config: {
+            systemInstruction: params.systemInstruction,
+            responseMimeType: "application/json",
+            temperature: params.temperature,
+            maxOutputTokens: params.maxOutputTokens,
+            abortSignal: signal,
+          },
+        });
+        for await (const chunk of stream) {
+          const text = chunk.text?.trim() ? chunk.text : "";
+          if (text) {
+            raw += text;
+            params.onToken(text);
+          }
+        }
+        if (!raw.trim()) {
+          throw new GenerationError("EMPTY_RESPONSE", "Gemini returned an empty response", true);
+        }
+        return raw;
       } catch (error) {
         if (error instanceof GenerationError) throw error;
         if (error instanceof Error && error.name === "AbortError") {
