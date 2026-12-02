@@ -90,16 +90,17 @@ model DocumentExtraction {
 }
 
 model DocumentChunk {
-  id         String     @id @default(uuid()) @db.Uuid
-  documentId String     @db.Uuid
+  id         String          @id @default(uuid()) @db.Uuid
+  documentId String          @db.Uuid
   chunkIndex Int
-  content    String     @db.Text
+  content    String          @db.Text
   tokenCount Int
   pageNumber Int?
-  metadata   Json       @default("{}") @db.JsonB
-  createdAt  DateTime   @default(now()) @db.Timestamptz(3)
-  document   Document   @relation(fields: [documentId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  metadata   Json            @default("{}") @db.JsonB
+  createdAt  DateTime        @default(now()) @db.Timestamptz(3)
+  document   Document        @relation(fields: [documentId], references: [id], onDelete: Cascade, onUpdate: Cascade)
   citations  Citation[]
+  embedding  ChunkEmbedding?
 
   @@unique([documentId, chunkIndex])
   @@index([documentId])
@@ -133,6 +134,23 @@ model Message {
   @@index([conversationId, createdAt])
 }
 
+model ChunkEmbedding {
+  id           String          @id @default(uuid()) @db.Uuid
+  chunkId      String          @unique @db.Uuid
+  model        String          @db.VarChar(100)
+  dimensions   Int
+  status       EmbeddingStatus @default(PENDING)
+  contentHash  String?         @db.VarChar(128)
+  errorMessage String?         @db.Text
+  generatedAt  DateTime?       @db.Timestamptz(3)
+  createdAt    DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime        @updatedAt @db.Timestamptz(3)
+  chunk        DocumentChunk   @relation(fields: [chunkId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([status])
+  @@index([model, dimensions])
+}
+
 model Citation {
   id         String        @id @default(uuid()) @db.Uuid
   messageId  String        @db.Uuid
@@ -162,6 +180,8 @@ enum DocumentStatus {
   EXTRACTED
   CHUNKING
   CHUNKED
+  EMBEDDING
+  EMBEDDED
   COMPLETED
   FAILED
 }
@@ -170,4 +190,11 @@ enum MessageRole {
   USER
   ASSISTANT
   SYSTEM
+}
+
+enum EmbeddingStatus {
+  PENDING
+  PROCESSING
+  SUCCEEDED
+  FAILED
 }
