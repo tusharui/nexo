@@ -1,0 +1,211 @@
+import { embedQueryText } from "@/lib/embeddings/service";
+import { RetrievalError } from "@/lib/retrieval/errors";
+import { logRetrieval } from "@/lib/retrieval/log";
+import { resolveRetrievalConfig } from "@/lib/retrieval/config";
+import {
+  fetchChunksByIds,
+  getAuthorizedKnowledgeBase,
+  verifyDocumentInKnowledgeBase,
+} from "@/lib/retrieval/persistence";
+import { getQdrantConfig } from "@/lib/qdrant/client";
+import { runWithRetry } from "@/lib/qdrant/retry";
+import { resolveEmbeddingConfig } from "@/lib/embeddings/config";
+import type { RetrievedChunk, RetrievalConfig, RetrievalQueryInput } from "@/lib/retrieval/types";
+
+export interface RetrievalDeps {
+  getAuthorizedKnowledgeBase: typeof getAuthorizedKnowledgeBase;
+  verifyDocumentInKnowledgeBase: typeof verifyDocumentInKnowledgeBase;
+  embedQuery: (text: string, config: Partial<ReturnType<typeof resolveEmbeddingConfig>>) => Promise<{ status: string; vector: number[]; error?: string }>;
+  search: (params: {
+    collectionName: string;
+    vector: number[];
+    filter: Record<string, unknown>;
+    limit: number;
+    scoreThreshold?: number;
+  }) => Promise<{ points: Array<{ id: string | number; score: number; payload?: Record<string, unknown> | null }> }>;
+  fetchChunks: typeof fetchChunksByIds;
+  retrievalConfig: Partial<RetrievalConfig>;
+  embeddingConfig: Partial<ReturnType<typeof resolveEmbeddingConfig>>;
+}
+
+const defaultDeps: RetrievalDeps = {
+  getAuthorizedKnowledgeBase,
+  verifyDocumentInKnowledgeBase,
+  embedQuery: async (text, config) => embedQueryText(text, { config }),
+  search: async (params) => {
+    const client = await import("@/lib/qdrant/client").then((module) => module.getQdrantClient());
+    const result = await client.query(params.collectionName, {
+      query: params.vector,
+      filter: params.filter,
+      limit: params.limit,
+      with_payload: true,
+      with_vector: false,
+      ...(params.scoreThreshold !== undefined
+        ? { score_threshold: params.scoreThreshold }
+        : {}),
+    });
+    return { points: result.points };
+  },
+  fetchChunks: fetchChunksByIds,
+  retrievalConfig: {},
+  embeddingConfig: {},
+};
+
+export async function retrieveRelevantChunks(
+  input: RetrievalQueryInput,
+  overrides: Partial<RetrievalDeps> = {},
+): Promise<{ results: RetrievedChunk[] }> {
+  const deps: RetrievalDeps = { ...defaultDeps, ...overrides };
+  const started = Date.now();
+  const config = resolveRetrievalConfig(deps.retrievalConfig);
+  const embeddingConfig = resolveEmbeddingConfig(deps.embeddingConfig);
+
+  if (input.query.trim().length === 0) {
+    throw new RetrievalError("INVALID_QUERY", "Query must not be empty", false);
+  }
+  if (input.query.length > config.maxQueryLength) {
+    throw new RetrievalError("INVALID_QUERY", "Query is too long", false);
+  }
+
+  const knowledgeBase = await deps.getAuthorizedKnowledgeBase(input.userId, input.knowledgeBaseId);
+  if (!knowledgeBase) {
+    throw new RetrievalError("UNAUTHORIZED", "Knowledge base not found or not authorized", false);
+  }
+
+  if (input.filters?.documentId) {
+    const valid = await deps.verifyDocumentInKnowledgeBase(
+      input.filters.documentId,
+      knowledgeBase.id,
+      knowledgeBase.organizationId,
+    );
+    if (!valid) {
+      throw new RetrievalError("UNAUTHORIZED", "Document not found in this knowledge base", false);
+    }
+  }
+
+  logRetrieval("started", {
+    knowledgeBaseId: knowledgeBase.id,
+    organizationId: knowledgeBase.organizationId,
+  });
+
+  const embedding = await deps.embedQuery(input.query, embeddingConfig);
+  if (embedding.status !== "SUCCESS" || !Array.isArray(embedding.vector)) {
+    throw new RetrievalError("EMBEDDING_FAILED", embedding.error ?? "Query embedding failed", true);
+  }
+  if (embedding.vector.length !== embeddingConfig.dimensions) {
+    throw new RetrievalError("EMBEDDING_FAILED", "Query embedding has invalid dimensions", false);
+  }
+  if (!embedding.vector.every(Number.isFinite)) {
+    throw new RetrievalError("EMBEDDING_FAILED", "Query embedding contains a non-finite value", false);
+  }
+
+  const qdrantConfig = getQdrantConfig();
+  const filter: Record<string, unknown> = {
+    must: [
+      { key: "organizationId", match: { value: knowledgeBase.organizationId } },
+      { key: "knowledgeBaseId", match: { value: knowledgeBase.id } },
+      ...(input.filters?.documentId
+        ? [{ key: "documentId", match: { value: input.filters.documentId } }]
+        : []),
+    ],
+  };
+
+  let searchResult: { points: Array<{ id: string | number; score: number; payload?: Record<string, unknown> | null }> };
+  try {
+    searchResult = await runWithRetry(
+      async () =>
+        deps.search({
+          collectionName: qdrantConfig.collectionName,
+          vector: embedding.vector,
+          filter,
+          limit: config.topK,
+          scoreThreshold: config.scoreThreshold,
+        }),
+      3,
+      250,
+    );
+  } catch (error) {
+    const message = error instanceof Error ? error.message.slice(0, 300) : "Qdrant search failed";
+    logRetrieval("failed", {
+      knowledgeBaseId: knowledgeBase.id,
+      organizationId: knowledgeBase.organizationId,
+      code: "SEARCH_FAILED",
+      durationMs: Date.now() - started,
+    });
+    throw new RetrievalError("SEARCH_FAILED", message, true);
+  }
+
+  const hits = searchResult.points ?? [];
+  const orderedChunkIds: string[] = [];
+  const scoreByChunkId = new Map<string, number>();
+  const payloadByChunkId = new Map<string, Record<string, unknown>>();
+
+  for (const hit of hits) {
+    const payload = hit.payload && typeof hit.payload === "object" ? hit.payload : {};
+    if (payload.organizationId !== knowledgeBase.organizationId) continue;
+    if (payload.knowledgeBaseId !== knowledgeBase.id) continue;
+    if (input.filters?.documentId && payload.documentId !== input.filters.documentId) continue;
+
+    const chunkId =
+      typeof payload.chunkId === "string"
+        ? payload.chunkId
+        : typeof hit.id === "string"
+          ? hit.id
+          : String(hit.id);
+    if (!chunkId) continue;
+    if (!orderedChunkIds.includes(chunkId)) {
+      orderedChunkIds.push(chunkId);
+      scoreByChunkId.set(chunkId, hit.score);
+      payloadByChunkId.set(chunkId, payload);
+    }
+  }
+
+  const chunks = await deps.fetchChunks(
+    knowledgeBase.organizationId,
+    knowledgeBase.id,
+    orderedChunkIds,
+  );
+  const chunkById = new Map(chunks.map((chunk) => [chunk.id, chunk]));
+
+  const results: RetrievedChunk[] = [];
+  for (const chunkId of orderedChunkIds) {
+    const chunk = chunkById.get(chunkId);
+    if (!chunk) continue;
+    const payload = payloadByChunkId.get(chunkId) ?? {};
+    const metadata =
+      chunk.metadata && typeof chunk.metadata === "object" && !Array.isArray(chunk.metadata)
+        ? (chunk.metadata as Record<string, unknown>)
+        : {};
+
+    results.push({
+      chunkId: chunk.id,
+      documentId: chunk.document.id,
+      documentName: chunk.document.name,
+      content: chunk.content,
+      score: scoreByChunkId.get(chunkId) ?? 0,
+      metadata: {
+        chunkIndex: chunk.chunkIndex,
+        ...(chunk.pageNumber !== null ? { pageNumber: chunk.pageNumber } : {}),
+        ...(typeof payload.sectionHeading === "string"
+          ? { sectionHeading: payload.sectionHeading }
+          : typeof metadata.sectionHeading === "string"
+            ? { sectionHeading: metadata.sectionHeading }
+            : {}),
+        ...(typeof metadata.startChar === "number" ? { startChar: metadata.startChar } : {}),
+        ...(typeof metadata.endChar === "number" ? { endChar: metadata.endChar } : {}),
+        ...(typeof metadata.characterCount === "number"
+          ? { characterCount: metadata.characterCount }
+          : {}),
+      },
+    });
+  }
+
+  logRetrieval("completed", {
+    knowledgeBaseId: knowledgeBase.id,
+    organizationId: knowledgeBase.organizationId,
+    resultCount: results.length,
+    durationMs: Date.now() - started,
+  });
+
+  return { results };
+}

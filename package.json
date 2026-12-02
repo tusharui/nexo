@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "tsx --test tests/file-validation.test.ts tests/document-service.test.ts tests/document-authorization.test.ts tests/extractors.test.ts tests/extraction-service.test.ts tests/chunking.test.ts tests/chunking-service.test.ts tests/embeddings.test.ts tests/embedding-service.test.ts tests/gemini-integration.test.ts tests/qdrant.test.ts tests/qdrant-indexing.test.ts",
+    "test": "tsx --test tests/file-validation.test.ts tests/document-service.test.ts tests/document-authorization.test.ts tests/extractors.test.ts tests/extraction-service.test.ts tests/chunking.test.ts tests/chunking-service.test.ts tests/embeddings.test.ts tests/embedding-service.test.ts tests/gemini-integration.test.ts tests/qdrant.test.ts tests/qdrant-indexing.test.ts tests/retrieval.test.ts",
     "postinstall": "prisma generate",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",

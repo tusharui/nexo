@@ -12,6 +12,7 @@ import {
 } from "@/lib/documents/blob";
 import { FileValidationError } from "@/lib/documents/file-validation";
 import { DocumentCleanupError } from "@/lib/documents/service";
+import { RetrievalError } from "@/lib/retrieval/errors";
 import { RateLimitError } from "@/lib/rate-limit";
 
 export class HttpError extends Error {
@@ -96,6 +97,23 @@ export function apiErrorResponse(error: unknown): NextResponse {
     return NextResponse.json(
       { error: { code: "RATE_LIMITED", message: error.message } },
       { status: 429 },
+    );
+  }
+
+  if (error instanceof RetrievalError) {
+    const status =
+      error.code === "INVALID_QUERY" || error.code === "INVALID_CONFIG"
+        ? 400
+        : error.code === "UNAUTHORIZED"
+          ? 403
+          : error.code === "NOT_FOUND" || error.code === "CONTENT_MISSING"
+            ? 404
+            : error.code === "EMBEDDING_FAILED" || error.code === "SEARCH_FAILED"
+              ? 502
+              : 500;
+    return NextResponse.json(
+      { error: { code: error.code, message: error.message } },
+      { status },
     );
   }
 

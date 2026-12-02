@@ -26,3 +26,5 @@ export function getQdrantClient(): QdrantClient {
   }
   return globalForQdrant.qdrantClient;
 }
+
+export const QDRANT_QUERY_SUPPORTED = true;

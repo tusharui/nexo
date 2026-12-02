@@ -51,6 +51,10 @@ export interface QdrantGateway {
     collectionName: string,
     body: unknown,
   ): Promise<Array<{ id: string | number; vector?: number[] | Record<string, number[]> }>>;
+  query?(
+    collectionName: string,
+    body: unknown,
+  ): Promise<{ points: Array<{ id: string | number; score: number; payload?: Record<string, unknown> | null }> }>;
   scroll(
     collectionName: string,
     body: unknown,

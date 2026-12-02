@@ -51,6 +51,7 @@ const defaultGateway: QdrantGateway = {
   upsert: (name, body) => getQdrantClient().upsert(name, body as never),
   delete: (name, body) => getQdrantClient().delete(name, body as never),
   retrieve: (name, body) => getQdrantClient().retrieve(name, body as never) as Promise<Array<{ id: string | number; vector?: number[] | Record<string, number[]> }>>,
+  query: (name, body) => getQdrantClient().query(name, body as never) as Promise<{ points: Array<{ id: string | number; score: number; payload?: Record<string, unknown> | null }> }>,
   scroll: (name, body) => getQdrantClient().scroll(name, body as never) as Promise<{ points: Array<{ id: string | number }>; next_page_offset?: string | number | null }>,
 };
 
