@@ -8,6 +8,11 @@ import {
   markDocumentCleanupFailed,
   NotFoundError,
 } from "@/lib/db/access";
+import {
+  claimDocumentForDeletion,
+  failDocumentDeletion,
+} from "@/lib/documents/deletion";
+import { deleteDocumentIndex } from "@/lib/qdrant/service";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import type { DocumentCreateInput } from "@/lib/validation";
 import { vercelBlobGateway, type BlobGateway } from "@/lib/documents/blob";
@@ -103,27 +108,46 @@ export interface DocumentDeletionDeps {
     userId: string,
     documentId: string,
   ) => Promise<DeletableDocument | null>;
+  claimDeletion?: (
+    organizationId: string,
+    userId: string,
+    documentId: string,
+  ) => Promise<{
+    outcome: "claimed" | "already_deleted" | "in_progress" | "not_found" | "not_authorized";
+    documentId: string;
+    storageKey?: string;
+  }>;
   deleteRecord: (
     organizationId: string,
     userId: string,
     documentId: string,
   ) => Promise<void>;
-  markCleanupFailed: (
+  markCleanupFailed?: (
     organizationId: string,
     userId: string,
     documentId: string,
     reason: string,
   ) => Promise<void>;
+  markDeletionFailed?: (documentId: string, reason: string) => Promise<void>;
+  deleteIndex?: (organizationId: string, documentId: string) => Promise<{ deleted: boolean }>;
   blob: Pick<BlobGateway, "delete">;
 }
 
 const defaultDeletionDeps: DocumentDeletionDeps = {
   getDocument: async (organizationId, userId, documentId) =>
     await getDocument(organizationId, userId, documentId),
+  claimDeletion: async (organizationId, userId, documentId) =>
+    await claimDocumentForDeletion(organizationId, userId, documentId),
   deleteRecord: async (organizationId, userId, documentId) => {
     await deleteDocumentForMember(organizationId, userId, documentId);
   },
   markCleanupFailed: markDocumentCleanupFailed,
+  markDeletionFailed: async (documentId, reason) => {
+    await failDocumentDeletion(documentId, reason);
+  },
+  deleteIndex: async (organizationId, documentId) => {
+    return deleteDocumentIndex(documentId, organizationId);
+  },
   blob: vercelBlobGateway,
 };
 
@@ -138,27 +162,53 @@ export async function deleteDocument(
     throw new NotFoundError("Document not found in this organization");
   }
 
+  const claim = deps.claimDeletion
+    ? await deps.claimDeletion(organizationId, userId, documentId)
+    : { outcome: "claimed" as const, documentId, storageKey: document.storageKey };
+
+  if (claim.outcome === "already_deleted") {
+    return;
+  }
+  if (claim.outcome === "in_progress") {
+    throw new DocumentCleanupError("Document deletion is already in progress");
+  }
+  if (claim.outcome === "not_found" || claim.outcome === "not_authorized") {
+    throw new NotFoundError("Document not found in this organization");
+  }
+
+  const storageKey = claim.storageKey ?? document.storageKey;
+
+  async function markFailed(reason: string) {
+    if (deps.markDeletionFailed) {
+      await deps.markDeletionFailed(documentId, reason).catch(() => undefined);
+    } else {
+      await failDocumentDeletion(documentId, reason).catch(() => undefined);
+    }
+  }
+
   try {
-    await deps.blob.delete(document.storageKey);
+    if (deps.deleteIndex) {
+      await deps.deleteIndex(organizationId, documentId);
+    }
+  } catch (error) {
+    const reason = `Qdrant deletion failed: ${safeErrorMessage(error)}`;
+    await markFailed(reason);
+    throw new DocumentCleanupError(reason);
+  }
+
+  try {
+    await deps.blob.delete(storageKey);
   } catch (error) {
     const reason = `Blob deletion failed: ${safeErrorMessage(error)}`;
-    await deps
-      .markCleanupFailed(organizationId, userId, documentId, reason)
-      .catch(() => undefined);
+    await markFailed(reason);
     throw new DocumentCleanupError(reason);
   }
 
   try {
     await deps.deleteRecord(organizationId, userId, documentId);
   } catch (error) {
-    await deps
-      .markCleanupFailed(
-        organizationId,
-        userId,
-        documentId,
-        `Database deletion failed after blob removal: ${safeErrorMessage(error)}`,
-      )
-      .catch(() => undefined);
+    const reason = `Database deletion failed after storage cleanup: ${safeErrorMessage(error)}`;
+    await markFailed(reason);
     throw error;
   }
 }

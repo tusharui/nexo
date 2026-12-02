@@ -62,6 +62,7 @@ export async function fetchChunksByIds(
       document: {
         knowledgeBaseId,
         knowledgeBase: { organizationId },
+        status: { in: ["INDEXED", "COMPLETED"] },
       },
     },
     select: {

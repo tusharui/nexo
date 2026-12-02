@@ -14,10 +14,13 @@ function createClient(): PrismaClient {
   const env = envSchema.parse(process.env);
   const adapter = new PrismaPg({
     connectionString: env.DATABASE_URL,
-    max: 5,
-    connectionTimeoutMillis: 30000,
+    max: 20,
+    connectionTimeoutMillis: 120000,
   });
-  return new PrismaClient({ adapter });
+  return new PrismaClient({
+    adapter,
+    transactionOptions: { maxWait: 20000, timeout: 60000 },
+  });
 }
 
 export const prisma = globalForPrisma.prisma ?? createClient();

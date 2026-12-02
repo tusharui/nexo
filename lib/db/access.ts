@@ -389,6 +389,18 @@ export async function createCitation(
   const data = citationCreateSchema.parse(input);
   await assertDocumentInOrganization(organizationId, data.documentId);
 
+  const document = await prisma.document.findFirst({
+    where: {
+      id: data.documentId,
+      knowledgeBase: { organizationId },
+      status: { notIn: ["DELETING", "DELETED"] },
+    },
+    select: { id: true },
+  });
+  if (!document) {
+    throw new NotFoundError("Document is no longer available");
+  }
+
   const message = await prisma.message.findFirst({
     where: {
       id: data.messageId,

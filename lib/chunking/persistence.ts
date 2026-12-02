@@ -22,6 +22,7 @@ export interface ChunkingDocument {
   knowledgeBaseId: string;
   filename: string;
   uploadedBy: string;
+  status: string;
   text: string;
   sections: ExtractionSection[];
 }
@@ -30,11 +31,13 @@ export type ChunkClaimOutcome =
   | { outcome: "claimed"; document: ChunkingDocument }
   | { outcome: "already_done"; documentId: string }
   | { outcome: "in_progress"; documentId: string }
-  | { outcome: "not_found"; documentId: string };
+  | { outcome: "not_found"; documentId: string }
+  | { outcome: "not_ready"; documentId: string };
 
 const chunkingDocumentSelect = {
   id: true,
   originalFilename: true,
+  status: true,
   uploadedBy: true,
   knowledgeBase: { select: { id: true, organizationId: true } },
   extraction: { select: { text: true, sections: true } },
@@ -43,6 +46,7 @@ const chunkingDocumentSelect = {
 function toChunkingDocument(document: {
   id: string;
   originalFilename: string;
+  status: string;
   uploadedBy: string;
   knowledgeBase: { id: string; organizationId: string };
   extraction: { text: string; sections: Prisma.JsonValue } | null;
@@ -55,6 +59,7 @@ function toChunkingDocument(document: {
     knowledgeBaseId: document.knowledgeBase.id,
     filename: document.originalFilename,
     uploadedBy: document.uploadedBy,
+    status: document.status,
     text: document.extraction.text,
     sections: parsed.success ? parsed.data : [],
   };
@@ -82,6 +87,10 @@ export async function claimDocumentForChunking(
     });
     if (!document) {
       return { outcome: "not_found" as const, documentId };
+    }
+
+    if (document.status === "DELETING" || document.status === "DELETED") {
+      return { outcome: "not_ready" as const, documentId };
     }
 
     if (

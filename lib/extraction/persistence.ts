@@ -12,6 +12,7 @@ export interface ProcessingDocument {
   mimeType: string;
   fileSize: bigint;
   uploadedBy: string;
+  status: string;
   organizationId: string;
 }
 
@@ -28,6 +29,7 @@ const processingDocumentSelect = {
   mimeType: true,
   fileSize: true,
   uploadedBy: true,
+  status: true,
   knowledgeBase: { select: { organizationId: true } },
 } as const;
 
@@ -39,6 +41,7 @@ function toProcessingDocument(
     mimeType: string;
     fileSize: bigint;
     uploadedBy: string;
+    status: string;
     knowledgeBase: { organizationId: string };
   },
 ): ProcessingDocument {
@@ -49,6 +52,7 @@ function toProcessingDocument(
     mimeType: document.mimeType,
     fileSize: document.fileSize,
     uploadedBy: document.uploadedBy,
+    status: document.status,
     organizationId: document.knowledgeBase.organizationId,
   };
 }
@@ -74,6 +78,10 @@ export async function claimDocumentForExtraction(
       select: { status: true, processingStartedAt: true },
     });
     if (!document) {
+      return { outcome: "not_found" as const, documentId };
+    }
+
+    if (document.status === "DELETING" || document.status === "DELETED") {
       return { outcome: "not_found" as const, documentId };
     }
 

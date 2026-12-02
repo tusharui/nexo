@@ -186,6 +186,15 @@ export async function extractDocument(
       "Document extraction timed out",
     );
 
+    const current = await deps.lookup(document.id);
+    if (!current || current.status === "DELETING" || current.status === "DELETED") {
+      return {
+        outcome: "failed",
+        documentId,
+        error: { code: "INTERNAL_ERROR", message: "Document deletion started during extraction" },
+      };
+    }
+
     await deps.persist(document.id, result);
     return { outcome: "extracted", documentId: document.id, result };
   } catch (error) {

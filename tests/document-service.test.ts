@@ -109,7 +109,7 @@ test("keeps the database record when blob deletion fails", async () => {
     deleteRecord: async () => {
       deleted = true;
     },
-    markCleanupFailed: async (_organizationId, _userId, _documentId, reason) => {
+    markDeletionFailed: async (_documentId, reason) => {
       marked = reason;
     },
     blob: {
@@ -135,7 +135,7 @@ test("records cleanup failure when database deletion fails", async () => {
     deleteRecord: async () => {
       throw new Error("database unavailable");
     },
-    markCleanupFailed: async (_organizationId, _userId, _documentId, reason) => {
+    markDeletionFailed: async (_documentId, reason) => {
       marked = reason;
     },
     blob: {

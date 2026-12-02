@@ -26,6 +26,8 @@ type DocumentStatus =
   | "INDEXING"
   | "INDEXED"
   | "COMPLETED"
+  | "DELETING"
+  | "DELETED"
   | "FAILED";
 
 interface DocumentItem {
@@ -97,6 +99,7 @@ function statusClass(status: DocumentStatus): string {
     case "CHUNKING":
     case "EMBEDDING":
     case "INDEXING":
+    case "DELETING":
       return "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300";
     case "FAILED":
       return "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300";
@@ -118,6 +121,7 @@ export default function DocumentManager() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [isDragging, setIsDragging] = useState(false);
+  const [deletingId, setDeletingId] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const refreshDocuments = useCallback(async (org: string, kb: string) => {
@@ -331,8 +335,9 @@ export default function DocumentManager() {
   }
 
   async function deleteDocument(documentId: string) {
-    if (!organizationId || !window.confirm("Delete this document?")) return;
+    if (!organizationId || deletingId || !window.confirm("Delete this document?")) return;
     setError("");
+    setDeletingId(documentId);
     try {
       await apiFetch(
         `/api/documents/${documentId}?organizationId=${encodeURIComponent(organizationId)}`,
@@ -342,6 +347,8 @@ export default function DocumentManager() {
       setNotice("Document deleted.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Delete failed");
+    } finally {
+      setDeletingId("");
     }
   }
 
@@ -527,10 +534,11 @@ export default function DocumentManager() {
                         </a>
                         <button
                           type="button"
-                          className="text-red-700 hover:underline dark:text-red-300"
+                          className="text-red-700 hover:underline dark:text-red-300 disabled:opacity-50"
                           onClick={() => void deleteDocument(document.id)}
+                          disabled={deletingId === document.id}
                         >
-                          Delete
+                          {deletingId === document.id ? "Deleting…" : "Delete"}
                         </button>
                       </div>
                     </td>

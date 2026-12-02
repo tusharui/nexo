@@ -62,6 +62,10 @@ model Document {
   indexedChunks       Int                 @default(0)
   indexedAt           DateTime?           @db.Timestamptz(3)
   indexingError       String?             @db.Text
+  deletionStartedAt   DateTime?           @db.Timestamptz(3)
+  deletionCompletedAt DateTime?           @db.Timestamptz(3)
+  deletionError       String?             @db.Text
+  deletionAttempts    Int                 @default(0)
   createdAt           DateTime            @default(now()) @db.Timestamptz(3)
   updatedAt           DateTime            @updatedAt @db.Timestamptz(3)
   knowledgeBase       KnowledgeBase       @relation(fields: [knowledgeBaseId], references: [id], onDelete: Cascade, onUpdate: Cascade)
@@ -189,6 +193,8 @@ enum DocumentStatus {
   INDEXED
   COMPLETED
   FAILED
+  DELETING
+  DELETED
 }
 
 enum MessageRole {

@@ -146,10 +146,10 @@ test("database failure retains the document with cleanup error metadata", async 
   );
   const document = await prisma.document.findUnique({
     where: { id: documentB.id },
-    select: { status: true, errorMessage: true },
+    select: { status: true, deletionError: true },
   });
-  assert.equal(document?.status, "FAILED");
-  assert.ok(document?.errorMessage?.includes("db write failed"));
+  assert.equal(document?.status, "DELETING");
+  assert.ok(document?.deletionError?.includes("db write failed"));
 });
 
 test("successful deletion removes the database record after blob deletion", async () => {

@@ -360,6 +360,16 @@ export async function indexDocumentChunks(
     };
   }
 
+  const finalDocument = await deps.lookup(documentId);
+  if (!finalDocument || finalDocument.status === "DELETING" || finalDocument.status === "DELETED") {
+    await deps.fail(documentId, "Document deletion started during indexing", upsertedCount).catch(() => undefined);
+    return {
+      outcome: "failed",
+      documentId,
+      error: { code: "INTERNAL_ERROR", message: "Document deletion started during indexing" },
+    };
+  }
+
   await deps.persistSuccess(documentId, pointIds.length);
   logQdrant("completed", {
     documentId,

@@ -146,6 +146,15 @@ export async function embedDocumentChunks(
   const failedChunkIds: string[] = [];
   const embeddings: ChunkEmbeddingResult[] = [];
 
+  const current = await deps.lookup(documentId);
+  if (!current || current.status === "DELETING" || current.status === "DELETED") {
+    return {
+      outcome: "failed",
+      documentId,
+      error: { code: "INTERNAL_ERROR", message: "Document deletion started during embedding" },
+    };
+  }
+
   try {
     const batches: (typeof needs)[] = [];
     for (let index = 0; index < needs.length; index += config.batchSize) {

@@ -66,6 +66,10 @@ export async function claimDocumentForEmbedding(
       return { outcome: "not_found" as const, documentId };
     }
 
+    if (document.status === "DELETING" || document.status === "DELETED") {
+      return { outcome: "not_found" as const, documentId };
+    }
+
     if (
       document.status === "EMBEDDING" &&
       document.processingStartedAt &&

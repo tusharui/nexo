@@ -21,7 +21,7 @@ export type ChunkingOutcome =
   | {
       outcome: "skipped";
       documentId: string;
-      reason: "already_done" | "in_progress" | "not_found";
+      reason: "already_done" | "in_progress" | "not_found" | "not_ready";
     }
   | {
       outcome: "failed";
@@ -131,6 +131,14 @@ export async function chunkExtractedDocument(
   } catch (error) {
     const failure = toChunkingError(error);
     return finalizeFailure(deps, documentId, failure, started);
+  }
+
+  if (claimed.status === "DELETING" || claimed.status === "DELETED") {
+    return {
+      outcome: "failed",
+      documentId,
+      error: { code: "INTERNAL_ERROR", message: "Document deletion started during chunking" },
+    };
   }
 
   try {
