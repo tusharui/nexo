@@ -354,3 +354,96 @@ export async function createCitation(
 
   return prisma.citation.create({ data });
 }
+
+export async function listUserOrganizations(userId: string) {
+  return prisma.organization.findMany({
+    where: { memberships: { some: { userId } } },
+    select: { id: true, name: true, slug: true },
+    orderBy: { name: "asc" },
+  });
+}
+
+export async function deleteDocumentForMember(
+  organizationId: string,
+  userId: string,
+  documentId: string,
+) {
+  await requireMembership(organizationId, userId);
+  const document = await prisma.document.findFirst({
+    where: { id: documentId, knowledgeBase: { organizationId } },
+    select: { id: true, storageKey: true, name: true },
+  });
+  if (!document) {
+    throw new NotFoundError("Document not found in this organization");
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.document.delete({ where: { id: document.id } });
+  });
+
+  return document;
+}
+
+export async function markDocumentCleanupFailed(
+  organizationId: string,
+  userId: string,
+  documentId: string,
+  reason: string,
+) {
+  await requireMembership(organizationId, userId);
+  await prisma.document.updateMany({
+    where: { id: documentId, knowledgeBase: { organizationId } },
+    data: { status: "FAILED", errorMessage: reason.slice(0, 2000) },
+  });
+}
+
+export async function attachBlobUrlToDocument(
+  documentId: string,
+  storageUrl: string,
+  uploadedSize?: number,
+) {
+  const document = await prisma.document.findUnique({
+    where: { id: documentId },
+    select: { fileSize: true },
+  });
+  if (!document) return;
+
+  if (uploadedSize !== undefined && Number(document.fileSize) !== uploadedSize) {
+    await prisma.document.update({
+      where: { id: documentId },
+      data: {
+        status: "FAILED",
+        errorMessage: "Uploaded file size does not match the authorized size",
+      },
+    });
+    return;
+  }
+
+  await prisma.document.update({
+    where: { id: documentId },
+    data: { storageUrl },
+  });
+}
+
+export async function getUploadAuthorization(userId: string, documentId: string) {
+  const document = await prisma.document.findUnique({
+    where: { id: documentId },
+    select: {
+      id: true,
+      storageKey: true,
+      status: true,
+      mimeType: true,
+      fileSize: true,
+      uploadedBy: true,
+      knowledgeBase: { select: { organizationId: true } },
+    },
+  });
+
+  if (!document || document.uploadedBy !== userId) {
+    throw new NotFoundError("Document not found in this organization");
+  }
+
+  await requireMembership(document.knowledgeBase.organizationId, userId);
+
+  return document;
+}

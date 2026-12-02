@@ -22,6 +22,7 @@ export const knowledgeBaseCreateSchema = z.object({
 });
 
 export const documentCreateSchema = z.object({
+  id: uuid.optional(),
   knowledgeBaseId: uuid,
   name: z.string().trim().min(1).max(512),
   originalFilename: z.string().min(1).max(512),
