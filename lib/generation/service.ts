@@ -1,4 +1,4 @@
-import { retrieveRelevantChunks } from "@/lib/retrieval/service";
+import { hybridRetrieve } from "@/lib/retrieval/hybrid";
 import { GenerationError } from "@/lib/generation/errors";
 import { resolveGenerationConfig } from "@/lib/generation/config";
 import { createGeminiGenerationClient } from "@/lib/generation/client";
@@ -9,9 +9,18 @@ import type {
   GenerationConfig,
   GenerationResult,
 } from "@/lib/generation/types";
+import type {
+  RetrievedChunk,
+  RetrievalMode,
+  RetrievalQueryInput,
+} from "@/lib/retrieval/types";
+
+export type GenerationRetriever = (
+  input: RetrievalQueryInput,
+) => Promise<{ results: RetrievedChunk[] }>;
 
 export interface GenerationDeps {
-  retrieve: typeof retrieveRelevantChunks;
+  retrieve: GenerationRetriever;
   client: {
     generate(params: {
       model: string;
@@ -35,7 +44,7 @@ export interface GenerationDeps {
 }
 
 const defaultDeps: GenerationDeps = {
-  retrieve: retrieveRelevantChunks,
+  retrieve: hybridRetrieve,
   client: createGeminiGenerationClient(),
   config: {},
 };
@@ -50,6 +59,7 @@ export async function generateGroundedAnswer(
     query: string;
     documentId?: string;
     topK?: number;
+    retrievalMode?: RetrievalMode;
     history?: Array<{ role: "user" | "assistant"; content: string }>;
     onToken?: (text: string) => void;
     abortSignal?: AbortSignal;
@@ -66,6 +76,14 @@ export async function generateGroundedAnswer(
     knowledgeBaseId: params.knowledgeBaseId,
     filters: params.documentId ? { documentId: params.documentId } : undefined,
     config: params.topK ? { topK: params.topK } : undefined,
+    mode: params.retrievalMode,
+    hybridConfig: params.topK
+      ? {
+          denseTopK: params.topK,
+          keywordTopK: Math.min(100, Math.max(10, params.topK * 2)),
+          finalTopK: params.topK,
+        }
+      : undefined,
   });
 
   const context = prepareContext(retrieval.results, config.maxContextCharacters);

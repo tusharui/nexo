@@ -10,7 +10,12 @@ import {
 import { getQdrantConfig } from "@/lib/qdrant/client";
 import { runWithRetry } from "@/lib/qdrant/retry";
 import { resolveEmbeddingConfig } from "@/lib/embeddings/config";
-import type { RetrievedChunk, RetrievalConfig, RetrievalQueryInput } from "@/lib/retrieval/types";
+import type {
+  RetrievedChunk,
+  RetrievalConfig,
+  RetrievalQueryInput,
+  RetrievalResult,
+} from "@/lib/retrieval/types";
 
 export interface RetrievalDeps {
   getAuthorizedKnowledgeBase: typeof getAuthorizedKnowledgeBase;
@@ -54,7 +59,7 @@ const defaultDeps: RetrievalDeps = {
 export async function retrieveRelevantChunks(
   input: RetrievalQueryInput,
   overrides: Partial<RetrievalDeps> = {},
-): Promise<{ results: RetrievedChunk[] }> {
+): Promise<RetrievalResult> {
   const deps: RetrievalDeps = { ...defaultDeps, ...overrides };
   const started = Date.now();
   const config = resolveRetrievalConfig(deps.retrievalConfig);
@@ -168,7 +173,7 @@ export async function retrieveRelevantChunks(
   const chunkById = new Map(chunks.map((chunk) => [chunk.id, chunk]));
 
   const results: RetrievedChunk[] = [];
-  for (const chunkId of orderedChunkIds) {
+  for (const [index, chunkId] of orderedChunkIds.entries()) {
     const chunk = chunkById.get(chunkId);
     if (!chunk) continue;
     const payload = payloadByChunkId.get(chunkId) ?? {};
@@ -176,13 +181,22 @@ export async function retrieveRelevantChunks(
       chunk.metadata && typeof chunk.metadata === "object" && !Array.isArray(chunk.metadata)
         ? (chunk.metadata as Record<string, unknown>)
         : {};
+    const score = scoreByChunkId.get(chunkId) ?? 0;
+    const rank = index + 1;
 
     results.push({
       chunkId: chunk.id,
       documentId: chunk.document.id,
       documentName: chunk.document.name,
       content: chunk.content,
-      score: scoreByChunkId.get(chunkId) ?? 0,
+      knowledgeBaseId: knowledgeBase.id,
+      organizationId: knowledgeBase.organizationId,
+      score,
+      retrievalSource: "dense",
+      matchedSources: ["dense"],
+      originalRank: rank,
+      originalScore: score,
+      dense: { rank, score },
       metadata: {
         chunkIndex: chunk.chunkIndex,
         ...(chunk.pageNumber !== null ? { pageNumber: chunk.pageNumber } : {}),
@@ -200,12 +214,34 @@ export async function retrieveRelevantChunks(
     });
   }
 
+  const durationMs = Date.now() - started;
   logRetrieval("completed", {
     knowledgeBaseId: knowledgeBase.id,
     organizationId: knowledgeBase.organizationId,
     resultCount: results.length,
-    durationMs: Date.now() - started,
+    durationMs,
   });
 
-  return { results };
+  return {
+    results,
+    diagnostics: {
+      mode: "dense",
+      totalDurationMs: durationMs,
+      dense: {
+        attempted: true,
+        succeeded: true,
+        durationMs,
+        resultCount: results.length,
+      },
+      keyword: {
+        attempted: false,
+        succeeded: false,
+        durationMs: 0,
+        resultCount: 0,
+      },
+      fusedCount: results.length,
+      degraded: false,
+      failures: [],
+    },
+  };
 }

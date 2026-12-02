@@ -1,4 +1,6 @@
-
+export type RetrievalMode = "hybrid" | "dense" | "keyword";
+export type RetrievalSource = "dense" | "keyword";
+export type KeywordLanguage = "english" | "simple";
 
 export interface RetrievalConfig {
   topK: number;
@@ -11,24 +13,79 @@ export interface RetrievalFilters {
   documentId?: string;
 }
 
+export interface HybridRetrievalConfig {
+  mode: RetrievalMode;
+  denseTopK: number;
+  keywordTopK: number;
+  finalTopK: number;
+  rrfConstant: number;
+  denseEnabled: boolean;
+  keywordEnabled: boolean;
+  maxQueryLength: number;
+  scoreThreshold?: number;
+  language: KeywordLanguage;
+}
+
+export interface ChunkSourceRank {
+  rank: number;
+  score: number;
+}
+
+export interface RetrievedChunkMetadata {
+  chunkIndex: number;
+  pageNumber?: number;
+  sectionHeading?: string;
+  startChar?: number;
+  endChar?: number;
+  characterCount?: number;
+}
+
+/**
+ * Canonical shape used by both retrieval systems and by RRF.
+ * `score` is the native score for single-source retrieval and the fused RRF
+ * score for hybrid retrieval. `originalScore`/`originalRank` always refer to
+ * the best-ranked contributing source and are kept for debugging/evaluation.
+ */
 export interface RetrievedChunk {
   chunkId: string;
   documentId: string;
   documentName: string;
   content: string;
+  knowledgeBaseId: string;
+  organizationId: string;
   score: number;
-  metadata: {
-    chunkIndex: number;
-    pageNumber?: number;
-    sectionHeading?: string;
-    startChar?: number;
-    endChar?: number;
-    characterCount?: number;
-  };
+  retrievalSource: RetrievalSource;
+  matchedSources: RetrievalSource[];
+  originalRank: number;
+  originalScore: number;
+  dense?: ChunkSourceRank;
+  keyword?: ChunkSourceRank;
+  metadata: RetrievedChunkMetadata;
+}
+
+export interface RetrievalMethodDiagnostics {
+  attempted: boolean;
+  succeeded: boolean;
+  durationMs: number;
+  resultCount: number;
+  failureCode?: string;
+}
+
+export interface RetrievalDiagnostics {
+  mode: RetrievalMode;
+  totalDurationMs: number;
+  embeddingDurationMs?: number;
+  dense: RetrievalMethodDiagnostics;
+  keyword: RetrievalMethodDiagnostics;
+  rrfDurationMs?: number;
+  fusedCount: number;
+  degraded: boolean;
+  failures: Array<{ method: RetrievalSource | "embedding"; code: string }>;
 }
 
 export interface RetrievalResult {
   results: RetrievedChunk[];
+  diagnostics: RetrievalDiagnostics;
 }
 
 export interface RetrievalQueryInput {
@@ -37,4 +94,6 @@ export interface RetrievalQueryInput {
   knowledgeBaseId: string;
   filters?: RetrievalFilters;
   config?: Partial<RetrievalConfig>;
+  mode?: RetrievalMode;
+  hybridConfig?: Partial<HybridRetrievalConfig>;
 }

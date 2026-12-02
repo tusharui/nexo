@@ -109,8 +109,15 @@ model DocumentChunk {
   citations  Citation[]
   embedding  ChunkEmbedding?
 
+  // Full-text search vectors are generated and indexed in SQL. They are never
+  // read or written by Prisma; keyword retrieval uses parameterized raw SQL.
+  searchVector       Unsupported("tsvector")?
+  simpleSearchVector Unsupported("tsvector")?
+
   @@unique([documentId, chunkIndex])
   @@index([documentId])
+  @@index([searchVector], type: Gin)
+  @@index([simpleSearchVector], type: Gin)
 }
 
 model Conversation {

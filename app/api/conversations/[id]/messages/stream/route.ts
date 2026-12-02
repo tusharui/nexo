@@ -6,6 +6,7 @@ import { generateGroundedAnswer } from "@/lib/generation/service";
 import { extractAnswerDelta } from "@/lib/generation/stream";
 import { apiErrorResponse, parseRequest, requireUserId } from "@/lib/http";
 import { NotFoundError } from "@/lib/db/access";
+import { RetrievalError } from "@/lib/retrieval/errors";
 
 const paramsSchema = z.object({ id: z.uuid() });
 const querySchema = z.object({ organizationId: z.uuid() });
@@ -13,6 +14,7 @@ const bodySchema = z.object({
   content: z.string().trim().min(1).max(4000),
   topK: z.number().int().positive().max(20).optional(),
   documentId: z.uuid().optional(),
+  retrievalMode: z.enum(["hybrid", "dense", "keyword"]).optional(),
 });
 
 interface RouteContext {
@@ -80,6 +82,7 @@ export async function POST(request: Request, context: RouteContext) {
             query: body.content,
             documentId: body.documentId,
             topK: body.topK,
+            retrievalMode: body.retrievalMode,
             abortSignal: controllerAbort.signal,
             onToken: (text) => {
               raw += text;
@@ -92,8 +95,8 @@ export async function POST(request: Request, context: RouteContext) {
             overrides: {
               retrieve: (input) =>
                 (async () => {
-                  const { retrieveRelevantChunks } = await import("@/lib/retrieval/service");
-                  return retrieveRelevantChunks(input);
+                  const { hybridRetrieve } = await import("@/lib/retrieval/hybrid");
+                  return hybridRetrieve(input);
                 })(),
             },
           });
@@ -143,9 +146,17 @@ export async function POST(request: Request, context: RouteContext) {
         } catch (error) {
           if (controllerAbort.signal.aborted) {
             send("error", { message: "Generation stopped" });
+          } else if (error instanceof RetrievalError) {
+            const message =
+              error.code === "INVALID_QUERY" || error.code === "INVALID_CONFIG"
+                ? error.message
+                : error.code === "UNAUTHORIZED"
+                  ? "You do not have access to these documents."
+                  : "Document retrieval is temporarily unavailable.";
+            send("error", { message });
           } else {
             const message =
-              error instanceof Error ? error.message : "Generation failed";
+              error instanceof Error ? error.message.slice(0, 300) : "Generation failed";
             send("error", { message });
           }
         } finally {

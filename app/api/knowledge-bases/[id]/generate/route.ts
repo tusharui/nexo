@@ -8,6 +8,7 @@ const requestSchema = z.object({
   query: z.string().trim().min(1).max(1000),
   topK: z.number().int().positive().max(20).optional(),
   documentId: z.uuid().optional(),
+  retrievalMode: z.enum(["hybrid", "dense", "keyword"]).optional(),
 });
 
 const paramsSchema = z.object({
@@ -32,6 +33,7 @@ export async function POST(request: Request, context: RouteContext) {
       query: body.query,
       topK: body.topK,
       documentId: body.documentId,
+      retrievalMode: body.retrievalMode,
     });
 
     return NextResponse.json(result);
