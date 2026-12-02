@@ -1,3 +1,5 @@
+import type { ResolvedRetrievalFilters, RetrievalFilterInput } from "@/lib/retrieval/filters/types";
+
 export type RetrievalMode = "hybrid" | "dense" | "keyword";
 export type RetrievalSource = "dense" | "keyword";
 export type KeywordLanguage = "english" | "simple";
@@ -9,9 +11,7 @@ export interface RetrievalConfig {
   maxQueryLength: number;
 }
 
-export interface RetrievalFilters {
-  documentId?: string;
-}
+export type RetrievalFilters = RetrievalFilterInput;
 
 export interface HybridRetrievalConfig {
   mode: RetrievalMode;
@@ -62,6 +62,7 @@ export interface RetrievalMethodDiagnostics {
   succeeded: boolean;
   durationMs: number;
   resultCount: number;
+  filteredOutCount: number;
   failureCode?: string;
 }
 
@@ -87,6 +88,7 @@ export interface RetrievalQueryInput {
   query: string;
   knowledgeBaseId: string;
   filters?: RetrievalFilters;
+  resolvedFilters?: ResolvedRetrievalFilters;
   config?: Partial<RetrievalConfig>;
   mode?: RetrievalMode;
   hybridConfig?: Partial<HybridRetrievalConfig>;

@@ -50,6 +50,23 @@ export async function verifyDocumentInKnowledgeBase(
   return Boolean(document);
 }
 
+export async function verifyDocumentsInKnowledgeBase(
+  documentIds: string[],
+  knowledgeBaseId: string,
+  organizationId: string,
+): Promise<string[]> {
+  if (documentIds.length === 0) return [];
+  const documents = await prisma.document.findMany({
+    where: {
+      id: { in: documentIds },
+      knowledgeBaseId,
+      knowledgeBase: { organizationId },
+    },
+    select: { id: true },
+  });
+  return documents.map((document) => document.id);
+}
+
 export async function fetchChunksByIds(
   organizationId: string,
   knowledgeBaseId: string,
@@ -75,6 +92,9 @@ export async function fetchChunksByIds(
         select: {
           id: true,
           name: true,
+          originalFilename: true,
+          mimeType: true,
+          createdAt: true,
         },
       },
     },

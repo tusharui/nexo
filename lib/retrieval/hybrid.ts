@@ -13,7 +13,10 @@ import { retrieveRelevantChunks } from "@/lib/retrieval/service";
 import {
   getAuthorizedKnowledgeBase,
   verifyDocumentInKnowledgeBase,
+  verifyDocumentsInKnowledgeBase,
 } from "@/lib/retrieval/persistence";
+import { mergedDocumentIds, resolveRetrievalFilters } from "@/lib/retrieval/filters/schema";
+import type { ResolvedRetrievalFilters } from "@/lib/retrieval/filters/types";
 import type {
   HybridRetrievalConfig,
   RetrievalDiagnostics,
@@ -25,6 +28,7 @@ import type {
 export interface HybridRetrievalDeps {
   getAuthorizedKnowledgeBase: typeof getAuthorizedKnowledgeBase;
   verifyDocumentInKnowledgeBase: typeof verifyDocumentInKnowledgeBase;
+  verifyDocumentsInKnowledgeBase: typeof verifyDocumentsInKnowledgeBase;
   retrieveDense: typeof retrieveRelevantChunks;
   searchKeyword: typeof searchKeywordChunks;
   embedQuery: (
@@ -38,6 +42,7 @@ export interface HybridRetrievalDeps {
 const defaultDeps: HybridRetrievalDeps = {
   getAuthorizedKnowledgeBase,
   verifyDocumentInKnowledgeBase,
+  verifyDocumentsInKnowledgeBase,
   retrieveDense: retrieveRelevantChunks,
   searchKeyword: searchKeywordChunks,
   embedQuery: async (text, config) => embedQueryText(text, { config }),
@@ -93,13 +98,21 @@ export async function hybridRetrieve(
     throw new RetrievalError("UNAUTHORIZED", "Knowledge base not found or not authorized", false);
   }
 
-  if (input.filters?.documentId) {
-    const allowed = await deps.verifyDocumentInKnowledgeBase(
-      input.filters.documentId,
+  let filters: ResolvedRetrievalFilters;
+  try {
+    filters = resolveRetrievalFilters(input.filters, knowledgeBase.organizationId, knowledgeBase.id);
+  } catch {
+    throw new RetrievalError("INVALID_FILTER", "Invalid retrieval filters", false);
+  }
+
+  const requestedDocumentIds = mergedDocumentIds(filters);
+  if (requestedDocumentIds.length > 0) {
+    const allowed = await deps.verifyDocumentsInKnowledgeBase(
+      requestedDocumentIds,
       knowledgeBase.id,
       knowledgeBase.organizationId,
     );
-    if (!allowed) {
+    if (allowed.length !== requestedDocumentIds.length) {
       throw new RetrievalError("UNAUTHORIZED", "Document not found in this knowledge base", false);
     }
   }
@@ -118,12 +131,14 @@ export async function hybridRetrieve(
       succeeded: false,
       durationMs: 0,
       resultCount: 0,
+      filteredOutCount: 0,
     },
     keyword: {
       attempted: shouldKeyword,
       succeeded: false,
       durationMs: 0,
       resultCount: 0,
+      filteredOutCount: 0,
     },
     fusedCount: 0,
     degraded: false,
@@ -145,7 +160,8 @@ export async function hybridRetrieve(
               userId: input.userId,
               query,
               knowledgeBaseId: knowledgeBase.id,
-              filters: input.filters,
+              filters,
+              resolvedFilters: filters,
             },
             {
               getAuthorizedKnowledgeBase: async () => knowledgeBase,

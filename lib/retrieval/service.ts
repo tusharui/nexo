@@ -10,6 +10,9 @@ import {
 import { getQdrantConfig } from "@/lib/qdrant/client";
 import { runWithRetry } from "@/lib/qdrant/retry";
 import { resolveEmbeddingConfig } from "@/lib/embeddings/config";
+import { buildQdrantFilter } from "@/lib/retrieval/filters/qdrant";
+import { chunkMatchesResolvedFilters } from "@/lib/retrieval/filters/match";
+import { mergedDocumentIds, resolveRetrievalFilters } from "@/lib/retrieval/filters/schema";
 import type {
   RetrievedChunk,
   RetrievalConfig,
@@ -77,9 +80,18 @@ export async function retrieveRelevantChunks(
     throw new RetrievalError("UNAUTHORIZED", "Knowledge base not found or not authorized", false);
   }
 
-  if (input.filters?.documentId) {
+  let resolvedFilters: ResolvedRetrievalFilters;
+  try {
+    resolvedFilters =
+      input.resolvedFilters ??
+      resolveRetrievalFilters(input.filters, knowledgeBase.organizationId, knowledgeBase.id);
+  } catch {
+    throw new RetrievalError("INVALID_FILTER", "Invalid retrieval filters", false);
+  }
+
+  for (const documentId of mergedDocumentIds(resolvedFilters)) {
     const valid = await deps.verifyDocumentInKnowledgeBase(
-      input.filters.documentId,
+      documentId,
       knowledgeBase.id,
       knowledgeBase.organizationId,
     );
@@ -105,15 +117,7 @@ export async function retrieveRelevantChunks(
   }
 
   const qdrantConfig = getQdrantConfig();
-  const filter: Record<string, unknown> = {
-    must: [
-      { key: "organizationId", match: { value: knowledgeBase.organizationId } },
-      { key: "knowledgeBaseId", match: { value: knowledgeBase.id } },
-      ...(input.filters?.documentId
-        ? [{ key: "documentId", match: { value: input.filters.documentId } }]
-        : []),
-    ],
-  };
+  const filter = buildQdrantFilter(resolvedFilters);
 
   let searchResult: { points: Array<{ id: string | number; score: number; payload?: Record<string, unknown> | null }> };
   try {
@@ -141,6 +145,7 @@ export async function retrieveRelevantChunks(
   }
 
   const hits = searchResult.points ?? [];
+  const documentIds = mergedDocumentIds(resolvedFilters);
   const orderedChunkIds: string[] = [];
   const scoreByChunkId = new Map<string, number>();
   const payloadByChunkId = new Map<string, Record<string, unknown>>();
@@ -149,7 +154,7 @@ export async function retrieveRelevantChunks(
     const payload = hit.payload && typeof hit.payload === "object" ? hit.payload : {};
     if (payload.organizationId !== knowledgeBase.organizationId) continue;
     if (payload.knowledgeBaseId !== knowledgeBase.id) continue;
-    if (input.filters?.documentId && payload.documentId !== input.filters.documentId) continue;
+    if (documentIds.length > 0 && !documentIds.includes(String(payload.documentId))) continue;
 
     const chunkId =
       typeof payload.chunkId === "string"
@@ -171,18 +176,23 @@ export async function retrieveRelevantChunks(
     orderedChunkIds,
   );
   const chunkById = new Map(chunks.map((chunk) => [chunk.id, chunk]));
+  let filteredOutCount = 0;
 
   const results: RetrievedChunk[] = [];
-  for (const [index, chunkId] of orderedChunkIds.entries()) {
+  for (const chunkId of orderedChunkIds) {
     const chunk = chunkById.get(chunkId);
     if (!chunk) continue;
+    if (!chunkMatchesResolvedFilters(chunk, resolvedFilters)) {
+      filteredOutCount += 1;
+      continue;
+    }
     const payload = payloadByChunkId.get(chunkId) ?? {};
     const metadata =
       chunk.metadata && typeof chunk.metadata === "object" && !Array.isArray(chunk.metadata)
         ? (chunk.metadata as Record<string, unknown>)
         : {};
     const score = scoreByChunkId.get(chunkId) ?? 0;
-    const rank = index + 1;
+    const rank = results.length + 1;
 
     results.push({
       chunkId: chunk.id,
@@ -232,12 +242,14 @@ export async function retrieveRelevantChunks(
         succeeded: true,
         durationMs,
         resultCount: results.length,
+        filteredOutCount,
       },
       keyword: {
         attempted: false,
         succeeded: false,
         durationMs: 0,
         resultCount: 0,
+        filteredOutCount: 0,
       },
       fusedCount: results.length,
       degraded: false,

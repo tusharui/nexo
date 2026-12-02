@@ -103,7 +103,7 @@ export function apiErrorResponse(error: unknown): NextResponse {
 
   if (error instanceof RetrievalError) {
     const status =
-      error.code === "INVALID_QUERY" || error.code === "INVALID_CONFIG"
+      error.code === "INVALID_QUERY" || error.code === "INVALID_CONFIG" || error.code === "INVALID_FILTER"
         ? 400
         : error.code === "UNAUTHORIZED"
           ? 403

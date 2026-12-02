@@ -1,6 +1,7 @@
 export type RetrievalErrorCode =
   | "INVALID_QUERY"
   | "INVALID_CONFIG"
+  | "INVALID_FILTER"
   | "UNAUTHORIZED"
   | "NOT_FOUND"
   | "EMBEDDING_FAILED"
