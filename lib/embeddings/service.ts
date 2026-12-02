@@ -35,6 +35,7 @@ export interface EmbeddingDeps {
   client: EmbeddingClient;
   config: Partial<EmbeddingConfig>;
   hashContent: (text: string) => string;
+  forceRegenerate: boolean;
 }
 
 function createDefaultEmbeddingClient(): EmbeddingClient {
@@ -60,6 +61,7 @@ const defaultDeps: EmbeddingDeps = {
   client: createDefaultEmbeddingClient(),
   config: {},
   hashContent: (text) => createHash("sha256").update(text).digest("hex"),
+  forceRegenerate: false,
 };
 
 function isValid(existing: EmbeddingTarget["chunks"][number]["embedding"], desired: EmbeddingConfig, hash: string): boolean {
@@ -93,10 +95,12 @@ export async function embedDocumentChunks(
   }
 
   const config = resolveEmbeddingConfig(deps.config);
-  const needs = target.chunks.filter((chunk) => {
-    const hash = deps.hashContent(chunk.content);
-    return !isValid(chunk.embedding, config, hash);
-  });
+  const needs = deps.forceRegenerate
+    ? [...target.chunks]
+    : target.chunks.filter((chunk) => {
+        const hash = deps.hashContent(chunk.content);
+        return !isValid(chunk.embedding, config, hash);
+      });
 
   const emptyChunks = target.chunks.filter((chunk) => chunk.content.length === 0);
   if (emptyChunks.length > 0) {
@@ -119,7 +123,7 @@ export async function embedDocumentChunks(
     };
   }
 
-  if (needs.length === 0) {
+  if (needs.length === 0 && !deps.forceRegenerate) {
     if (target.status === "EMBEDDED") {
       logEmbedding("skipped", { documentId, reason: "already_done", durationMs: Date.now() - started });
       return { outcome: "skipped", documentId, reason: "already_done" };

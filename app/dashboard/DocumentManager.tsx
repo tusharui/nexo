@@ -23,6 +23,8 @@ type DocumentStatus =
   | "CHUNKED"
   | "EMBEDDING"
   | "EMBEDDED"
+  | "INDEXING"
+  | "INDEXED"
   | "COMPLETED"
   | "FAILED";
 
@@ -88,11 +90,13 @@ function statusClass(status: DocumentStatus): string {
     case "EXTRACTED":
     case "CHUNKED":
     case "EMBEDDED":
+    case "INDEXED":
     case "COMPLETED":
       return "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300";
     case "PROCESSING":
     case "CHUNKING":
     case "EMBEDDING":
+    case "INDEXING":
       return "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300";
     case "FAILED":
       return "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300";
