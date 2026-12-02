@@ -15,7 +15,7 @@ interface KnowledgeBase {
   description: string | null;
 }
 
-type DocumentStatus = "PENDING" | "PROCESSING" | "COMPLETED" | "FAILED";
+type DocumentStatus = "PENDING" | "PROCESSING" | "EXTRACTED" | "COMPLETED" | "FAILED";
 
 interface DocumentItem {
   id: string;
@@ -76,6 +76,7 @@ function formatBytes(bytes: number): string {
 
 function statusClass(status: DocumentStatus): string {
   switch (status) {
+    case "EXTRACTED":
     case "COMPLETED":
       return "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300";
     case "PROCESSING":

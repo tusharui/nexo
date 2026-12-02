@@ -1,4 +1,5 @@
 import { BlobNotFoundError, del, get } from "@vercel/blob";
+import { getMaxUploadSizeBytes } from "@/lib/documents/file-validation";
 
 export class StorageConfigurationError extends Error {
   constructor() {
@@ -14,6 +15,13 @@ export class StorageObjectNotFoundError extends Error {
   }
 }
 
+export class StorageObjectTooLargeError extends Error {
+  constructor() {
+    super("Stored file exceeds the maximum allowed size");
+    this.name = "StorageObjectTooLargeError";
+  }
+}
+
 export interface BlobGateway {
   delete(pathname: string): Promise<void>;
   read(pathname: string): Promise<{
@@ -21,6 +29,7 @@ export interface BlobGateway {
     contentType: string;
     size: number;
   }>;
+  readBytes(pathname: string): Promise<Uint8Array>;
 }
 
 function getBlobToken(): string {
@@ -52,5 +61,34 @@ export const vercelBlobGateway: BlobGateway = {
       contentType: result.blob.contentType,
       size: result.blob.size,
     };
+  },
+  async readBytes(pathname) {
+    const { stream } = await this.read(pathname);
+    const reader = stream.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    const limit = getMaxUploadSizeBytes();
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > limit) {
+          throw new StorageObjectTooLargeError();
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return bytes;
   },
 };
