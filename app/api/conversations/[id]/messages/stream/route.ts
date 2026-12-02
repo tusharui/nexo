@@ -104,17 +104,37 @@ export async function POST(request: Request, context: RouteContext) {
             content: result.answer,
           });
 
+          const persistedCitations: Array<{
+            id: string;
+            chunkId: string;
+            documentId: string;
+            documentName: string;
+            pageNumber: number | null;
+            quotedText: string | null;
+          }> = [];
           for (const citation of result.citations) {
-            await createCitation(organizationId, userId, {
-              messageId: assistantMessage.id,
-              documentId: citation.documentId,
-              chunkId: citation.chunkId,
-              pageNumber: citation.pageNumber ?? null,
-              quotedText: citation.quote ?? null,
-            });
+            try {
+              const created = await createCitation(organizationId, userId, {
+                messageId: assistantMessage.id,
+                documentId: citation.documentId,
+                chunkId: citation.chunkId,
+                pageNumber: citation.pageNumber ?? null,
+                quotedText: citation.quote ?? null,
+              });
+              persistedCitations.push({
+                id: created.id,
+                chunkId: citation.chunkId,
+                documentId: citation.documentId,
+                documentName: citation.documentName,
+                pageNumber: citation.pageNumber ?? null,
+                quotedText: citation.quote ?? null,
+              });
+            } catch {
+              // Citation persistence failure should not corrupt the answer.
+            }
           }
 
-          send("citations", { citations: result.citations });
+          send("citations", { citations: persistedCitations });
           send("done", {
             messageId: assistantMessage.id,
             conversationId,

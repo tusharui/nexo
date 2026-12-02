@@ -108,6 +108,7 @@ export function buildUserPrompt(params: {
     "Retrieved source context:",
     params.contextText || "No relevant sources were retrieved.",
     "",
+    "Cite factual claims inline using bracketed source numbers such as [1] and [2].",
     "Return JSON with this exact shape:",
     '{"answer":"string","citations":[{"source_id":"SOURCE_1","chunk_id":"chunk-id","document_id":"document-id","page_number":1,"quote":"short supporting quote"}],"insufficient_context":false}',
   ]

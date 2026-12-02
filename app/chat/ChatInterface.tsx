@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import SourceReference from "./SourceReference";
 
 interface Organization {
   id: string;
@@ -19,6 +20,11 @@ interface Citation {
   chunkId: string;
   documentId: string;
   documentName?: string;
+  document?: {
+    id: string;
+    name: string;
+    mimeType: string;
+  };
   pageNumber?: number | null;
   quotedText?: string | null;
 }
@@ -41,6 +47,28 @@ interface Conversation {
     content: string;
     citations: Citation[];
   }>;
+}
+
+function renderAnswer(content: string, citations: Citation[] | undefined, onSelect: (citation: Citation) => void) {
+  return content.split(/(\[\d+\])/g).map((part, index) => {
+    const match = /^\[(\d+)\]$/.exec(part);
+    if (match) {
+      const citation = citations?.[Number(match[1]) - 1];
+      if (citation) {
+        return (
+          <button
+            key={index}
+            type="button"
+            className="mx-0.5 rounded bg-purple-100 px-1 text-xs font-medium text-purple-800 hover:bg-purple-200 dark:bg-purple-950 dark:text-purple-200"
+            onClick={() => onSelect(citation)}
+          >
+            {part}
+          </button>
+        );
+      }
+    }
+    return <span key={index}>{part}</span>;
+  });
 }
 
 function readApiError(data: unknown): string {
@@ -110,6 +138,7 @@ export default function ChatInterface() {
   const [error, setError] = useState("");
   const [retryContent, setRetryContent] = useState("");
   const [autoScroll, setAutoScroll] = useState(true);
+  const [selectedCitation, setSelectedCitation] = useState<Citation | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -135,7 +164,14 @@ export default function ChatInterface() {
         id: message.id,
         role: message.role,
         content: message.content,
-        citations: message.citations,
+        citations: message.citations.map((citation) => ({
+          id: citation.id,
+          chunkId: citation.chunkId,
+          documentId: citation.documentId,
+          documentName: citation.documentName ?? citation.document?.name,
+          pageNumber: citation.pageNumber,
+          quotedText: citation.quotedText,
+        })),
       })),
     );
   }, []);
@@ -473,7 +509,9 @@ export default function ChatInterface() {
                         : "self-start bg-zinc-100 text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100"
                     }`}
                   >
-                    <p className="whitespace-pre-wrap">{message.content}</p>
+                    <p className="whitespace-pre-wrap">
+                      {renderAnswer(message.content, message.citations, setSelectedCitation)}
+                    </p>
                     {message.streaming && (
                       <span className="mt-2 inline-block h-2 w-2 animate-pulse rounded-full bg-current" />
                     )}
@@ -529,6 +567,12 @@ export default function ChatInterface() {
                   Retry
                 </button>
               )}
+            </div>
+          )}
+
+          {selectedCitation && (
+            <div className="px-4 pb-2">
+              <SourceReference citation={selectedCitation} onClose={() => setSelectedCitation(null)} />
             </div>
           )}
 

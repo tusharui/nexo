@@ -284,7 +284,27 @@ export async function getConversationWithMessages(
     include: {
       messages: {
         orderBy: { createdAt: "asc" },
-        include: { citations: { orderBy: { createdAt: "asc" } } },
+        include: {
+          citations: {
+            orderBy: { createdAt: "asc" },
+            include: {
+              document: {
+                select: {
+                  id: true,
+                  name: true,
+                  mimeType: true,
+                },
+              },
+              chunk: {
+                select: {
+                  id: true,
+                  content: true,
+                  chunkIndex: true,
+                },
+              },
+            },
+          },
+        },
       },
     },
   });
