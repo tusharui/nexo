@@ -75,7 +75,12 @@ export function fuseRankedLists(options: FuseRankedListsOptions): RetrievedChunk
             ...item,
             score: contribution,
             retrievalSource: ranking.source ?? item.retrievalSource,
-            matchedSources: item.matchedSources ?? [],
+            matchedSources: [
+              ...new Set([
+                ...(item.matchedSources ?? []),
+                ...(ranking.source ? [ranking.source] : []),
+              ]),
+            ],
             originalRank: rank,
             originalScore: item.score,
             matchedLists: 1,
