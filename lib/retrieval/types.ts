@@ -130,4 +130,5 @@ export interface RetrievalQueryInput {
   config?: Partial<RetrievalConfig>;
   mode?: RetrievalMode;
   hybridConfig?: Partial<HybridRetrievalConfig>;
+  signal?: AbortSignal;
 }

@@ -7,6 +7,7 @@ export type RetrievalErrorCode =
   | "EMBEDDING_FAILED"
   | "SEARCH_FAILED"
   | "CONTENT_MISSING"
+  | "ABORTED"
   | "INTERNAL_ERROR";
 
 export class RetrievalError extends Error {

@@ -69,6 +69,9 @@ export async function retrieveRelevantChunks(
   const config = resolveRetrievalConfig(deps.retrievalConfig);
   const embeddingConfig = resolveEmbeddingConfig(deps.embeddingConfig);
 
+  if (input.signal?.aborted) {
+    throw new RetrievalError("ABORTED", "Retrieval was aborted", false);
+  }
   if (input.query.trim().length === 0) {
     throw new RetrievalError("INVALID_QUERY", "Query must not be empty", false);
   }
@@ -105,6 +108,10 @@ export async function retrieveRelevantChunks(
     knowledgeBaseId: knowledgeBase.id,
     organizationId: knowledgeBase.organizationId,
   });
+
+  if (input.signal?.aborted) {
+    throw new RetrievalError("ABORTED", "Retrieval was aborted", false);
+  }
 
   const embedding = await deps.embedQuery(input.query, embeddingConfig);
   if (embedding.status !== "SUCCESS" || !Array.isArray(embedding.vector)) {
