@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { requireMembership } from "@/lib/db/access";
 import { QdrantError } from "@/lib/qdrant/errors";
+import { invalidateDocument, invalidateKnowledgeBase } from "@/lib/query/cache";
 
 const STALE_DELETION_MS = 5 * 60 * 1000;
 
@@ -8,6 +9,7 @@ export interface DeletionClaimResult {
   outcome: "claimed" | "already_deleted" | "in_progress" | "not_found" | "not_authorized";
   documentId: string;
   storageKey?: string;
+  knowledgeBaseId?: string;
 }
 
 export async function claimDocumentForDeletion(
@@ -27,6 +29,7 @@ export async function claimDocumentForDeletion(
         status: true,
         uploadedBy: true,
         deletionStartedAt: true,
+        knowledgeBaseId: true,
       },
     });
 
@@ -61,10 +64,13 @@ export async function claimDocumentForDeletion(
       outcome: "claimed" as const,
       documentId: document.id,
       storageKey: document.storageKey,
+      knowledgeBaseId: document.knowledgeBaseId,
     };
   });
 
   if (claim.outcome === "claimed") {
+    invalidateDocument(documentId);
+    if (claim.knowledgeBaseId) invalidateKnowledgeBase(claim.knowledgeBaseId);
     await prisma.ingestionOutbox.updateMany({
       where: { documentId, status: { not: "PUBLISHED" } },
       data: { status: "CANCELLED", lastError: "Document deletion requested" },

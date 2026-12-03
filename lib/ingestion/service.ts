@@ -32,6 +32,7 @@ import {
   purgeDocumentVectors,
 } from "@/lib/qdrant/service";
 import { reconcileDocumentVectors } from "@/lib/ingestion/sync";
+import { invalidateDocument, invalidateKnowledgeBase } from "@/lib/query/cache";
 
 export interface IngestionServiceDeps {
   load: typeof getIngestionDocument;
@@ -327,6 +328,8 @@ export async function processDocumentIngestion(
       await deps.cleanupVectors(documentId, document.organizationId).catch(() => undefined);
       return { outcome: "cancelled", documentId, jobId, attempt };
     }
+    invalidateKnowledgeBase(document.knowledgeBaseId);
+    invalidateDocument(documentId);
 
     const event: ProcessingEventInput = {
       ...fields,
