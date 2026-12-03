@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { requireMembership } from "@/lib/db/access";
 import { resolveEmbeddingConfig } from "@/lib/embeddings/config";
 import { embedDocumentChunks } from "@/lib/embeddings/service";
+import { isDeletionStatus } from "@/lib/ingestion/lifecycle";
 import { QdrantError } from "@/lib/qdrant/errors";
 import { ensureQdrantCollection } from "@/lib/qdrant/collection";
 import { toQdrantPointId } from "@/lib/qdrant/ids";
@@ -284,6 +285,16 @@ export async function indexDocumentChunks(
 
   try {
     for (const batch of batches) {
+      const live = await deps.lookup(documentId);
+      if (!live || isDeletionStatus(live.status)) {
+        await deps.fail(documentId, "Document deletion started during indexing", upsertedCount).catch(() => undefined);
+        return {
+          outcome: "failed",
+          documentId,
+          error: { code: "DELETED_DURING_INDEXING", message: "Document deletion started during indexing" },
+          failedCount: points.length - upsertedCount,
+        };
+      }
       await runWithRetry(
         async () => {
           await gateway.upsert(resolvedConfig.collectionName, {
@@ -431,24 +442,8 @@ export async function deleteDocumentIndex(
     return { deleted: false };
   }
 
-  const gateway = deps.gateway;
   try {
-    await deps.ensureCollection(config);
-    await runWithRetry(
-      async () => {
-        await gateway.delete(config.collectionName, {
-          wait: true,
-          filter: {
-            must: [
-              { key: "documentId", match: { value: documentId } },
-              { key: "organizationId", match: { value: organizationId } },
-            ],
-          },
-        });
-      },
-      config.maxRetries,
-      config.retryDelayMs,
-    );
+    await purgeDocumentVectors(documentId, organizationId, overrides);
     await deps.markDeleted(documentId);
     logQdrant("deleted", { documentId, collection: config.collectionName, durationMs: Date.now() - started });
     return { deleted: true };
@@ -456,6 +451,65 @@ export async function deleteDocumentIndex(
     await deps.fail(documentId, safeErrorMessage(error), 0).catch(() => undefined);
     return { deleted: false };
   }
+}
+
+export async function purgeDocumentVectors(
+  documentId: string,
+  organizationId: string,
+  overrides: Partial<QdrantDeps> = {},
+): Promise<void> {
+  const deps: QdrantDeps = { ...defaultDeps, ...overrides };
+  const config = { ...getQdrantConfig(), ...deps.config };
+  await deps.ensureCollection(config);
+  await runWithRetry(
+    async () => {
+      await deps.gateway.delete(config.collectionName, {
+        wait: true,
+        filter: {
+          must: [
+            { key: "documentId", match: { value: documentId } },
+            { key: "organizationId", match: { value: organizationId } },
+          ],
+        },
+      });
+    },
+    config.maxRetries,
+    config.retryDelayMs,
+  );
+}
+
+export interface DocumentVectorStatus {
+  ok: boolean;
+  found: number;
+  expected: number;
+  missing: string[];
+  extra: string[];
+}
+
+export async function inspectDocumentVectors(
+  documentId: string,
+  organizationId: string,
+  chunkIds: string[],
+  overrides: Partial<QdrantDeps> = {},
+): Promise<DocumentVectorStatus> {
+  const deps: QdrantDeps = { ...defaultDeps, ...overrides };
+  const config = { ...getQdrantConfig(), ...deps.config };
+  const existing = await scrollDocumentPointIds(
+    deps.gateway,
+    config.collectionName,
+    organizationId,
+    documentId,
+  );
+  const desired = new Set(chunkIds.map(toQdrantPointId));
+  const missing = [...desired].filter((id) => !existing.includes(id));
+  const extra = existing.filter((id) => !desired.has(id));
+  return {
+    ok: missing.length === 0 && extra.length === 0,
+    found: existing.length,
+    expected: desired.size,
+    missing,
+    extra,
+  };
 }
 
 export async function getDocumentIndexInfoForMember(
