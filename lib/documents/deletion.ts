@@ -18,7 +18,7 @@ export async function claimDocumentForDeletion(
   await requireMembership(organizationId, userId);
 
   const now = new Date();
-  return prisma.$transaction(async (tx) => {
+  const claim = await prisma.$transaction(async (tx) => {
     const document = await tx.document.findFirst({
       where: { id: documentId, knowledgeBase: { organizationId } },
       select: {
@@ -63,6 +63,15 @@ export async function claimDocumentForDeletion(
       storageKey: document.storageKey,
     };
   });
+
+  if (claim.outcome === "claimed") {
+    await prisma.ingestionOutbox.updateMany({
+      where: { documentId, status: { not: "PUBLISHED" } },
+      data: { status: "CANCELLED", lastError: "Document deletion requested" },
+    });
+  }
+
+  return claim;
 }
 
 export async function failDocumentDeletion(
