@@ -71,12 +71,14 @@ export async function loadConversationHistory(
   const selected: ConversationTurn[] = [];
   let used = 0;
   let truncated = false;
+  let validCount = 0;
 
   for (let index = 0; index < fetched.length; index += 1) {
     const message = fetched[index]!;
     const role = normalizeRole(message.role);
     const content = message.content.trim().replace(/\s+/g, " ");
     if (!role || !content) continue;
+    validCount += 1;
     const line = `${role}: ${content}`;
     if (used + line.length > config.maxHistoryCharacters) {
       truncated = true;
@@ -85,6 +87,8 @@ export async function loadConversationHistory(
     selected.unshift({ role, content });
     used += line.length + 1;
   }
+
+  truncated = truncated || validCount > selected.length;
 
   return {
     conversationId: conversation.id,
