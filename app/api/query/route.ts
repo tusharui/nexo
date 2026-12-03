@@ -5,6 +5,8 @@ import { NotFoundError } from "@/lib/db/access";
 import { executeQuery } from "@/lib/query/engine";
 import { retrievalFilterInputSchema } from "@/lib/retrieval/filters/schema";
 import { apiErrorResponse, parseRequest, requireUserId } from "@/lib/http";
+import { readJsonWithLimit } from "@/lib/security/request";
+import { enforceQueryRateLimit } from "@/lib/rate-limit";
 
 const requestSchema = z.object({
   organizationId: z.uuid(),
@@ -32,7 +34,8 @@ const requestSchema = z.object({
 export async function POST(request: Request) {
   try {
     const userId = await requireUserId();
-    const body = parseRequest(requestSchema, await request.json());
+    const body = parseRequest(requestSchema, await readJsonWithLimit(request));
+    enforceQueryRateLimit(`${userId}:${body.knowledgeBaseId}`);
     await requireMembership(body.organizationId, userId);
     const knowledgeBase = await getKnowledgeBase(
       body.organizationId,

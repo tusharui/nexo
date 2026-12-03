@@ -16,6 +16,10 @@ import { RetrievalError } from "@/lib/retrieval/errors";
 import { GenerationError } from "@/lib/generation/errors";
 import { RateLimitError } from "@/lib/rate-limit";
 import { QueryProcessingError } from "@/lib/query/processing";
+import {
+  InvalidJsonError,
+  RequestTooLargeError,
+} from "@/lib/security/request";
 
 export class HttpError extends Error {
   readonly status: number;
@@ -47,6 +51,13 @@ export function parseRequest<T>(schema: z.ZodType<T>, value: unknown): T {
 
 export function apiErrorResponse(error: unknown): NextResponse {
   if (error instanceof HttpError) {
+    return NextResponse.json(
+      { error: { code: error.code, message: error.message } },
+      { status: error.status },
+    );
+  }
+
+  if (error instanceof RequestTooLargeError || error instanceof InvalidJsonError) {
     return NextResponse.json(
       { error: { code: error.code, message: error.message } },
       { status: error.status },
@@ -104,8 +115,11 @@ export function apiErrorResponse(error: unknown): NextResponse {
 
   if (error instanceof RateLimitError) {
     return NextResponse.json(
-      { error: { code: "RATE_LIMITED", message: error.message } },
-      { status: 429 },
+      { error: { code: error.code, message: error.message } },
+      {
+        status: 429,
+        headers: { "Retry-After": String(Math.ceil(error.retryAfterMs / 1000)) },
+      },
     );
   }
 

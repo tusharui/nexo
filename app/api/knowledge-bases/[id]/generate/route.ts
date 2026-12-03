@@ -6,6 +6,8 @@ import { NotFoundError, requireMembership } from "@/lib/db/access";
 import { executeQuery } from "@/lib/query/engine";
 import { retrievalFilterInputSchema } from "@/lib/retrieval/filters/schema";
 import { apiErrorResponse, parseRequest, requireUserId } from "@/lib/http";
+import { readJsonWithLimit } from "@/lib/security/request";
+import { enforceQueryRateLimit } from "@/lib/rate-limit";
 
 const historySchema = z
   .array(
@@ -44,7 +46,7 @@ export async function POST(request: Request, context: RouteContext) {
     const userId = await requireUserId();
     const { id } = await context.params;
     const knowledgeBaseId = parseRequest(paramsSchema, { id }).id;
-    const body = parseRequest(requestSchema, await request.json());
+    const body = parseRequest(requestSchema, await readJsonWithLimit(request));
 
     const knowledgeBase = await prisma.knowledgeBase.findUnique({
       where: { id: knowledgeBaseId },
@@ -54,6 +56,7 @@ export async function POST(request: Request, context: RouteContext) {
       throw new NotFoundError("Knowledge base not found in this organization");
     }
     await requireMembership(knowledgeBase.organizationId, userId);
+    enforceQueryRateLimit(`${userId}:${knowledgeBaseId}`);
 
     const result = await executeQuery({
       userId,
