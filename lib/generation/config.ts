@@ -2,6 +2,9 @@ import { z } from "zod";
 import type { GenerationConfig } from "@/lib/generation/types";
 
 export const generationConfigSchema = z.object({
+  provider: z
+    .enum(["gemini"])
+    .default((process.env.NEXO_GENERATION_PROVIDER as "gemini" | undefined) ?? "gemini"),
   model: z.string().min(1).default(process.env.GEMINI_GENERATION_MODEL ?? "gemini-4-hydrogen"),
   temperature: z.number().min(0).max(2).default(0),
   maxOutputTokens: z.number().int().positive().max(8192).default(1024),
@@ -12,6 +15,7 @@ export const generationConfigSchema = z.object({
 });
 
 export const defaultGenerationConfig: GenerationConfig = {
+  provider: "gemini",
   model: process.env.GEMINI_GENERATION_MODEL ?? "gemini-4-hydrogen",
   temperature: 0,
   maxOutputTokens: 1024,

@@ -1,6 +1,7 @@
 export type GenerationErrorCode =
   | "CONFIGURATION_ERROR"
   | "INVALID_INPUT"
+  | "INVALID_REQUEST"
   | "UNAUTHORIZED"
   | "NOT_FOUND"
   | "EMPTY_RESPONSE"

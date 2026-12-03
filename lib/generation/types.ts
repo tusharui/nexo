@@ -29,9 +29,23 @@ export interface GenerationResult {
   contextTokens?: import("@/lib/context/types").ContextTokenUsage;
   conflicts?: Array<{ summary: string; sourceIds: string[] }>;
   grounding?: import("@/lib/grounding/types").GroundingDiagnostics;
+  usage?: TokenUsage;
+  promptVersion?: string;
+  retrieval?: {
+    searchQueries: string[];
+    candidateCount: number;
+    mode: "hybrid" | "dense" | "keyword" | undefined;
+  };
+}
+
+export interface TokenUsage {
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
 }
 
 export interface GenerationConfig {
+  provider: string;
   model: string;
   temperature: number;
   maxOutputTokens: number;
