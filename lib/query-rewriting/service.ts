@@ -87,6 +87,13 @@ export function directQueryRewrite(
   return {
     originalQuery: trimmed,
     rewrittenQuery: trimmed,
+    standaloneQuery: trimmed,
+    isFollowUp:
+      resolvedClassification.queryType === "follow_up" ||
+      resolvedClassification.queryType === "ambiguous" ||
+      resolvedClassification.queryType === "clarification",
+    resolvedReferences: [],
+    clarificationNeeded: resolvedClassification.queryType === "clarification",
     additionalQueries: [],
     searchQueries: trimmed ? [trimmed] : [],
     queryType: resolvedClassification.queryType,
@@ -247,9 +254,37 @@ export async function rewriteQuery(
 
     const usage = estimateUsage(`${systemInstruction}\n${userPrompt}`, raw, config);
     const durationMs = Date.now() - started;
+    let standaloneQuery = rewrittenQuery;
+    if (parsed.standaloneQuery) {
+      try {
+        standaloneQuery = validateRewrittenQuery({
+          rewrittenQuery: parsed.standaloneQuery,
+          originalQuery: query,
+          historyText,
+          maxQueryLength: config.maxQueryLength,
+        });
+      } catch {
+        standaloneQuery = rewrittenQuery;
+      }
+    }
+
+    const allowedText = `${query}\n${historyText}`.toLowerCase();
+    const resolvedReferences = parsed.resolvedReferences.filter((reference) =>
+      allowedText.includes(reference.toLowerCase()),
+    );
+
     const result: QueryRewriteResult = {
       originalQuery: query,
       rewrittenQuery,
+      standaloneQuery,
+      isFollowUp:
+        parsed.isFollowUp ??
+        (parsed.queryType === "follow_up" ||
+          parsed.queryType === "ambiguous" ||
+          parsed.queryType === "clarification"),
+      resolvedReferences,
+      clarificationNeeded:
+        parsed.clarificationNeeded ?? parsed.queryType === "clarification",
       additionalQueries,
       searchQueries,
       queryType: parsed.queryType,

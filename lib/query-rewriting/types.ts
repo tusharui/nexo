@@ -61,6 +61,10 @@ export interface QueryRewriteDiagnostics {
 export interface QueryRewriteResult {
   originalQuery: string;
   rewrittenQuery: string;
+  standaloneQuery: string;
+  isFollowUp: boolean;
+  resolvedReferences: string[];
+  clarificationNeeded: boolean;
   additionalQueries: string[];
   searchQueries: string[];
   queryType: QueryType;

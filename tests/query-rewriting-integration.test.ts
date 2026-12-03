@@ -31,6 +31,10 @@ function rewriteResult(query: string): QueryRewriteResult {
   return {
     originalQuery: query,
     rewrittenQuery: "Explain NEXO enterprise plan pricing and features.",
+    standaloneQuery: "Explain NEXO enterprise plan pricing and features.",
+    isFollowUp: true,
+    resolvedReferences: ["the enterprise plan"],
+    clarificationNeeded: false,
     additionalQueries: ["NEXO enterprise plan billing details"],
     searchQueries: [
       "Explain NEXO enterprise plan pricing and features.",

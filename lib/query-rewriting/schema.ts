@@ -9,6 +9,10 @@ export const modelRewriteResponseSchema = z
   .object({
     originalQuery: z.string().optional(),
     rewrittenQuery: z.string().trim().min(1).max(10_000),
+    standaloneQuery: z.string().trim().min(1).max(10_000).optional(),
+    isFollowUp: z.boolean().optional(),
+    resolvedReferences: z.array(z.string().trim().min(1).max(200)).max(20).default([]),
+    clarificationNeeded: z.boolean().optional(),
     additionalQueries: z.array(z.string().trim().min(1).max(1000)).max(10).default([]),
     queryType: queryTypeSchema,
     requiresRewriting: z.boolean(),
@@ -22,6 +26,14 @@ export const rewriteResponseJsonSchema = {
   properties: {
     originalQuery: { type: "string" },
     rewrittenQuery: { type: "string" },
+    standaloneQuery: { type: "string" },
+    isFollowUp: { type: "boolean" },
+    resolvedReferences: {
+      type: "array",
+      items: { type: "string" },
+      maxItems: 20,
+    },
+    clarificationNeeded: { type: "boolean" },
     additionalQueries: {
       type: "array",
       items: { type: "string" },

@@ -13,6 +13,10 @@ export function buildQueryRewriteSystemInstruction(): string {
     "If the query is already self-contained, return it unchanged and set requiresRewriting to false.",
     "If the query is a keyword, identifier, error code or exact-phrase lookup, return it unchanged and set requiresRewriting to false.",
     "Rewrite follow-up, ambiguous and clarification questions into complete standalone queries.",
+    "Return standaloneQuery as the complete retrieval query with every reference resolved from the supplied history.",
+    "Set isFollowUp when the latest message depends on earlier conversation context.",
+    "List only the concrete references resolved from history in resolvedReferences, without inventing new entities.",
+    "Set clarificationNeeded only when the user message cannot be made standalone from the available history.",
     "For comparison and multi-part questions, preserve every requested part.",
     "additionalQueries are optional retrieval perspectives that use vocabulary from the user message or conversation history.",
     "Never put facts or identifiers in additionalQueries that are absent from the user message or conversation history.",
@@ -64,6 +68,6 @@ export function buildQueryRewriteUserPrompt(params: {
     "",
     `Maximum additional queries: ${params.maxAdditionalQueries}`,
     "Return JSON with this exact shape:",
-    '{"originalQuery":"string","rewrittenQuery":"string","additionalQueries":["string"],"queryType":"standalone|ambiguous|follow_up|comparison|multi_part|keyword_lookup|clarification","requiresRewriting":true}',
+    '{"originalQuery":"string","rewrittenQuery":"string","standaloneQuery":"string","isFollowUp":true,"resolvedReferences":["string"],"clarificationNeeded":false,"additionalQueries":["string"],"queryType":"standalone|ambiguous|follow_up|comparison|multi_part|keyword_lookup|clarification","requiresRewriting":true}',
   ].join("\n");
 }
