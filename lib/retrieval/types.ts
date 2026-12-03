@@ -49,6 +49,16 @@ export interface RerankChunkMetadata {
   previousRank: number;
 }
 
+export interface MMRChunkMetadata {
+  score: number;
+  rank: number;
+  lambda: number;
+  querySimilarity: number;
+  redundancy: number;
+  previousRank: number;
+  previousScore: number;
+}
+
 export interface RetrievedChunk {
   chunkId: string;
   documentId: string;
@@ -65,6 +75,7 @@ export interface RetrievedChunk {
   keyword?: ChunkSourceRank;
   matchedLists?: number;
   rerank?: RerankChunkMetadata;
+  mmr?: MMRChunkMetadata;
   metadata: RetrievedChunkMetadata;
 }
 
