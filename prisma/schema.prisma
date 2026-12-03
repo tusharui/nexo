@@ -89,6 +89,7 @@ model Document {
   @@index([uploadedBy])
   @@index([contentHash])
   @@index([jobId])
+  @@index([status, updatedAt])
 }
 
 model IngestionOutbox {
