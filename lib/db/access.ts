@@ -196,6 +196,22 @@ export async function getDocument(
   });
 }
 
+export async function getOwnedDocument(
+  organizationId: string,
+  userId: string,
+  documentId: string,
+) {
+  await requireMembership(organizationId, userId);
+  return prisma.document.findFirst({
+    where: {
+      id: documentId,
+      uploadedBy: userId,
+      knowledgeBase: { organizationId },
+      status: { notIn: ["DELETING", "DELETED"] },
+    },
+  });
+}
+
 export async function listDocuments(
   organizationId: string,
   userId: string,
