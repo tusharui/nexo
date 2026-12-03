@@ -13,7 +13,7 @@ import {
   failDocumentDeletion,
 } from "@/lib/documents/deletion";
 import { deleteDocumentIndex } from "@/lib/qdrant/service";
-import { enforceRateLimit } from "@/lib/rate-limit";
+import { enforceUploadRateLimit } from "@/lib/rate-limit";
 import type { DocumentCreateInput } from "@/lib/validation";
 import { vercelBlobGateway, type BlobGateway } from "@/lib/documents/blob";
 import {
@@ -59,7 +59,7 @@ export interface UploadAuthorizationDeps {
 
 const defaultUploadDeps: UploadAuthorizationDeps = {
   createDocument,
-  rateLimiter: (userId) => enforceRateLimit(userId, 10, 60_000),
+  rateLimiter: (userId) => enforceUploadRateLimit(userId),
 };
 
 export async function authorizeUpload(
