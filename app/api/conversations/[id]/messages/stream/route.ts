@@ -20,6 +20,7 @@ const bodySchema = z.object({
   retrievalMode: z.enum(["hybrid", "dense", "keyword"]).optional(),
   rerank: z.boolean().optional(),
   mmr: z.boolean().optional(),
+  persistUserMessage: z.boolean().default(true),
 });
 
 interface RouteContext {
@@ -58,11 +59,13 @@ export async function POST(request: Request, context: RouteContext) {
 
     const body = parseRequest(bodySchema, await request.json());
 
-    await createMessage(organizationId, userId, {
-      conversationId,
-      role: "USER",
-      content: body.content,
-    });
+    if (body.persistUserMessage) {
+      await createMessage(organizationId, userId, {
+        conversationId,
+        role: "USER",
+        content: body.content,
+      });
+    }
 
     if (conversation.title === "New conversation") {
       await prisma.conversation.update({
@@ -74,8 +77,14 @@ export async function POST(request: Request, context: RouteContext) {
     const stream = new ReadableStream<Uint8Array>({
       async start(controller) {
         const encoder = new TextEncoder();
+        let closed = false;
         const send = (event: string, data: unknown) => {
-          controller.enqueue(encoder.encode(sse(event, data)));
+          if (closed) return;
+          try {
+            controller.enqueue(encoder.encode(sse(event, data)));
+          } catch {
+            closed = true;
+          }
         };
 
         const controllerAbort = new AbortController();
@@ -169,7 +178,7 @@ export async function POST(request: Request, context: RouteContext) {
           });
         } catch (error) {
           if (controllerAbort.signal.aborted) {
-            send("error", { message: "Generation stopped" });
+            return;
           } else if (error instanceof RetrievalError) {
             const message =
               error.code === "INVALID_QUERY" || error.code === "INVALID_CONFIG"
@@ -185,7 +194,12 @@ export async function POST(request: Request, context: RouteContext) {
           }
         } finally {
           request.signal.removeEventListener("abort", onAbort);
-          controller.close();
+          closed = true;
+          try {
+            controller.close();
+          } catch {
+            return;
+          }
         }
       },
     });
