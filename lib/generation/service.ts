@@ -23,7 +23,7 @@ import type { QueryRewriteConfig, QueryRewriteResult } from "@/lib/query-rewriti
 import type { RerankConfig, RerankDiagnostics } from "@/lib/reranking/types";
 import type { MMRConfig, MMRDiagnostics } from "@/lib/mmr/types";
 import type { ContextConfig, ContextDiagnostics, ContextTokenUsage } from "@/lib/context/types";
-import type { GroundingConfig, GroundingDiagnostics } from "@/lib/grounding/types";
+import type { GroundingConfig } from "@/lib/grounding/types";
 import type { GroundedResponse } from "@/lib/grounding/schema";
 import type {
   GenerationConfig,
