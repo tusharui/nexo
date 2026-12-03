@@ -152,7 +152,10 @@ export async function generateGroundedAnswer(
   const deps: GenerationDeps = { ...defaultDeps, ...overrides, ...params.overrides };
   const config = resolveGenerationConfig(deps.config);
 
-  if ((overrides?.retrieve || params.overrides?.retrieve) && !(overrides?.retrieveMany || params.overrides?.retrieveMany)) {
+  if (
+    (overrides?.retrieve || params.overrides?.retrieve) &&
+    !(overrides?.retrieveMany || params.overrides?.retrieveMany)
+  ) {
     deps.retrieveMany = undefined;
   }
 

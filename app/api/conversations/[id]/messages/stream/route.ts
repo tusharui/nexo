@@ -109,6 +109,16 @@ export async function POST(request: Request, context: RouteContext) {
                   const { hybridRetrieve } = await import("@/lib/retrieval/hybrid");
                   return hybridRetrieve(input);
                 })(),
+              retrieveMany: (input, queries) =>
+                (async () => {
+                  const { multiQueryHybridRetrieve } = await import(
+                    "@/lib/retrieval/multi-query"
+                  );
+                  return multiQueryHybridRetrieve(
+                    { ...input, queries },
+                    { maxQueries: queries.length },
+                  );
+                })(),
             },
           });
 
