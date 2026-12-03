@@ -22,6 +22,7 @@ export interface GenerationResult {
   answer: string;
   citations: GenerationCitation[];
   insufficientContext: boolean;
+  queryRewrite?: import("@/lib/query-rewriting/types").QueryRewriteResult;
 }
 
 export interface GenerationConfig {

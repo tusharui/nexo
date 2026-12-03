@@ -1,10 +1,14 @@
 import { hybridRetrieve } from "@/lib/retrieval/hybrid";
+import { multiQueryHybridRetrieve } from "@/lib/retrieval/multi-query";
+import { fuseRankedLists } from "@/lib/retrieval/rrf";
 import { GenerationError } from "@/lib/generation/errors";
 import { resolveGenerationConfig } from "@/lib/generation/config";
 import { createGeminiGenerationClient } from "@/lib/generation/client";
 import { modelResponseSchema } from "@/lib/generation/schema";
 import { buildSystemInstruction, buildUserPrompt, prepareContext } from "@/lib/generation/prompt";
 import { resolveCitations } from "@/lib/generation/citations";
+import { fallbackQueryRewrite, rewriteQuery } from "@/lib/query-rewriting/service";
+import type { QueryRewriteConfig, QueryRewriteResult } from "@/lib/query-rewriting/types";
 import type {
   GenerationConfig,
   GenerationResult,
@@ -20,8 +24,20 @@ export type GenerationRetriever = (
   input: RetrievalQueryInput,
 ) => Promise<{ results: RetrievedChunk[] }>;
 
+export type MultiQueryGenerationRetriever = (
+  input: RetrievalQueryInput,
+  queries: string[],
+) => Promise<{ results: RetrievedChunk[] }>;
+
 export interface GenerationDeps {
   retrieve: GenerationRetriever;
+  retrieveMany?: MultiQueryGenerationRetriever;
+  rewrite: (input: {
+    query: string;
+    history?: Array<{ role: "user" | "assistant"; content: string }>;
+    config?: Partial<QueryRewriteConfig>;
+    abortSignal?: AbortSignal;
+  }) => Promise<QueryRewriteResult>;
   client: {
     generate(params: {
       model: string;
@@ -46,12 +62,75 @@ export interface GenerationDeps {
 
 const defaultDeps: GenerationDeps = {
   retrieve: hybridRetrieve,
+  retrieveMany: (input, queries) =>
+    multiQueryHybridRetrieve(
+      { ...input, queries },
+      { maxQueries: Math.max(1, queries.length) },
+    ),
+  rewrite: (input) => rewriteQuery(input),
   client: createGeminiGenerationClient(),
   config: {},
 };
 
 const ABSTENTION_ANSWER =
   "I couldn't find enough information in your uploaded documents to answer this question.";
+
+function uniqueQueries(queries: string[]): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const query of queries) {
+    const trimmed = query.trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    result.push(trimmed);
+  }
+  return result;
+}
+
+async function retrieveAcrossQueries(
+  deps: GenerationDeps,
+  input: RetrievalQueryInput,
+  queries: string[],
+  finalTopK: number,
+): Promise<{ results: RetrievedChunk[] }> {
+  const searchQueries = uniqueQueries(queries);
+  if (searchQueries.length === 0) {
+    return deps.retrieve(input);
+  }
+  if (searchQueries.length === 1) {
+    return deps.retrieve({ ...input, query: searchQueries[0]! });
+  }
+  if (deps.retrieveMany) {
+    return deps.retrieveMany(input, searchQueries);
+  }
+
+  const settled = await Promise.allSettled(
+    searchQueries.map((query) => deps.retrieve({ ...input, query })),
+  );
+  const successes = settled
+    .filter(
+      (entry): entry is PromiseFulfilledResult<{ results: RetrievedChunk[] }> =>
+        entry.status === "fulfilled",
+    )
+    .map((entry) => entry.value);
+
+  if (successes.length === 0) {
+    const firstError = settled.find(
+      (entry): entry is PromiseRejectedResult => entry.status === "rejected",
+    )?.reason;
+    throw firstError ?? new Error("All query retrievals failed");
+  }
+  if (successes.length === 1) {
+    return successes[0]!;
+  }
+
+  return {
+    results: fuseRankedLists({
+      rankings: successes.map((success) => ({ chunks: success.results })),
+      finalTopK,
+    }),
+  };
+}
 
 export async function generateGroundedAnswer(
   params: {
@@ -63,6 +142,7 @@ export async function generateGroundedAnswer(
     topK?: number;
     retrievalMode?: RetrievalMode;
     history?: Array<{ role: "user" | "assistant"; content: string }>;
+    rewriteConfig?: Partial<QueryRewriteConfig>;
     onToken?: (text: string) => void;
     abortSignal?: AbortSignal;
     overrides?: Partial<GenerationDeps>;
@@ -72,21 +152,51 @@ export async function generateGroundedAnswer(
   const deps: GenerationDeps = { ...defaultDeps, ...overrides, ...params.overrides };
   const config = resolveGenerationConfig(deps.config);
 
-  const retrieval = await deps.retrieve({
-    userId: params.userId,
-    query: params.query,
-    knowledgeBaseId: params.knowledgeBaseId,
-    filters: { ...(params.filters ?? {}), ...(params.documentId ? { documentId: params.documentId } : {}) },
-    config: params.topK ? { topK: params.topK } : undefined,
-    mode: params.retrievalMode,
-    hybridConfig: params.topK
-      ? {
-          denseTopK: params.topK,
-          keywordTopK: Math.min(100, Math.max(10, params.topK * 2)),
-          finalTopK: params.topK,
-        }
-      : undefined,
-  });
+  if ((overrides?.retrieve || params.overrides?.retrieve) && !(overrides?.retrieveMany || params.overrides?.retrieveMany)) {
+    deps.retrieveMany = undefined;
+  }
+
+  let queryRewrite: QueryRewriteResult;
+  try {
+    queryRewrite = await deps.rewrite({
+      query: params.query,
+      ...(params.history ? { history: params.history } : {}),
+      ...(params.rewriteConfig ? { config: params.rewriteConfig } : {}),
+      ...(params.abortSignal ? { abortSignal: params.abortSignal } : {}),
+    });
+  } catch {
+    queryRewrite = fallbackQueryRewrite(
+      params.query,
+      "REWRITE_FAILED",
+      params.rewriteConfig,
+    );
+  }
+
+  const searchQueries =
+    queryRewrite.searchQueries.length > 0
+      ? queryRewrite.searchQueries
+      : [queryRewrite.rewrittenQuery || params.query];
+
+  const retrieval = await retrieveAcrossQueries(
+    deps,
+    {
+      userId: params.userId,
+      query: params.query,
+      knowledgeBaseId: params.knowledgeBaseId,
+      filters: { ...(params.filters ?? {}), ...(params.documentId ? { documentId: params.documentId } : {}) },
+      config: params.topK ? { topK: params.topK } : undefined,
+      mode: params.retrievalMode,
+      hybridConfig: params.topK
+        ? {
+            denseTopK: params.topK,
+            keywordTopK: Math.min(100, Math.max(10, params.topK * 2)),
+            finalTopK: params.topK,
+          }
+        : undefined,
+    },
+    searchQueries,
+    params.topK ?? 5,
+  );
 
   const context = prepareContext(retrieval.results, config.maxContextCharacters);
 
@@ -95,6 +205,7 @@ export async function generateGroundedAnswer(
       answer: ABSTENTION_ANSWER,
       citations: [],
       insufficientContext: true,
+      queryRewrite,
     };
   }
 
@@ -130,6 +241,7 @@ export async function generateGroundedAnswer(
       answer: ABSTENTION_ANSWER,
       citations: [],
       insufficientContext: true,
+      queryRewrite,
     };
   }
 
@@ -140,5 +252,6 @@ export async function generateGroundedAnswer(
     answer: insufficientContext && citations.length === 0 ? ABSTENTION_ANSWER : parsed.answer,
     citations,
     insufficientContext,
+    queryRewrite,
   };
 }

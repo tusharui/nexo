@@ -11,6 +11,7 @@ export interface GeminiGenerationClient {
     temperature: number;
     maxOutputTokens: number;
     requestTimeoutMs: number;
+    responseJsonSchema?: unknown;
     abortSignal?: AbortSignal;
   }): Promise<string>;
   stream(params: {
@@ -20,6 +21,7 @@ export interface GeminiGenerationClient {
     temperature: number;
     maxOutputTokens: number;
     requestTimeoutMs: number;
+    responseJsonSchema?: unknown;
     onToken: (text: string) => void;
     abortSignal?: AbortSignal;
   }): Promise<string>;
@@ -45,6 +47,9 @@ export function createGeminiGenerationClient(apiKey = process.env.GEMINI_API_KEY
           config: {
             systemInstruction: params.systemInstruction,
             responseMimeType: "application/json",
+            ...(params.responseJsonSchema !== undefined
+              ? { responseJsonSchema: params.responseJsonSchema }
+              : {}),
             temperature: params.temperature,
             maxOutputTokens: params.maxOutputTokens,
             abortSignal: signal,
@@ -83,6 +88,9 @@ export function createGeminiGenerationClient(apiKey = process.env.GEMINI_API_KEY
           config: {
             systemInstruction: params.systemInstruction,
             responseMimeType: "application/json",
+            ...(params.responseJsonSchema !== undefined
+              ? { responseJsonSchema: params.responseJsonSchema }
+              : {}),
             temperature: params.temperature,
             maxOutputTokens: params.maxOutputTokens,
             abortSignal: signal,

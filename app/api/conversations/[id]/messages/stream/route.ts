@@ -47,6 +47,13 @@ export async function POST(request: Request, context: RouteContext) {
       throw new NotFoundError("Conversation not found in this organization");
     }
     knowledgeBaseId = conversation.knowledgeBaseId;
+    const history = conversation.messages
+      .filter((message) => message.content.trim().length > 0)
+      .slice(-6)
+      .map((message) => ({
+        role: message.role === "USER" ? ("user" as const) : ("assistant" as const),
+        content: message.content,
+      }));
 
     const body = parseRequest(bodySchema, await request.json());
 
@@ -86,6 +93,7 @@ export async function POST(request: Request, context: RouteContext) {
             filters: body.filters,
             topK: body.topK,
             retrievalMode: body.retrievalMode,
+            history,
             abortSignal: controllerAbort.signal,
             onToken: (text) => {
               raw += text;

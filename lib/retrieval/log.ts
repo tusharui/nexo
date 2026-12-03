@@ -1,4 +1,9 @@
-import type { RetrievalMethodDiagnostics, RetrievalMode, RetrievalSource } from "@/lib/retrieval/types";
+import type {
+  MultiQueryRunDiagnostics,
+  RetrievalMethodDiagnostics,
+  RetrievalMode,
+  RetrievalSource,
+} from "@/lib/retrieval/types";
 
 export interface RetrievalLogFields {
   knowledgeBaseId: string;
@@ -54,6 +59,31 @@ export function logHybridRetrieval(fields: HybridRetrievalLogFields): void {
       fusedCount: fields.fusedCount,
       degraded: fields.degraded,
       failures: fields.failures,
+      timestamp: new Date().toISOString(),
+    }),
+  );
+}
+
+export interface MultiQueryRetrievalLogFields {
+  knowledgeBaseId: string;
+  organizationId: string;
+  diagnostics: MultiQueryRunDiagnostics;
+  degraded: boolean;
+}
+
+export function logMultiQueryRetrieval(fields: MultiQueryRetrievalLogFields): void {
+  console.info(
+    JSON.stringify({
+      event: "retrieval.multi_query",
+      knowledgeBaseId: fields.knowledgeBaseId,
+      organizationId: fields.organizationId,
+      queryCount: fields.diagnostics.queryCount,
+      succeededCount: fields.diagnostics.succeededCount,
+      failedCount: fields.diagnostics.failedCount,
+      resultCount: fields.diagnostics.resultCount,
+      durationMs: fields.diagnostics.durationMs,
+      rrfDurationMs: fields.diagnostics.rrfDurationMs,
+      degraded: fields.degraded,
       timestamp: new Date().toISOString(),
     }),
   );

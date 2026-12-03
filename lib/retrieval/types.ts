@@ -54,6 +54,7 @@ export interface RetrievedChunk {
   originalScore: number;
   dense?: ChunkSourceRank;
   keyword?: ChunkSourceRank;
+  matchedLists?: number;
   metadata: RetrievedChunkMetadata;
 }
 
@@ -66,6 +67,21 @@ export interface RetrievalMethodDiagnostics {
   failureCode?: string;
 }
 
+export interface MultiQueryRunDiagnostics {
+  queryCount: number;
+  succeededCount: number;
+  failedCount: number;
+  resultCount: number;
+  durationMs: number;
+  rrfDurationMs: number;
+  queries: Array<{
+    index: number;
+    durationMs: number;
+    resultCount: number;
+    failureCode?: string;
+  }>;
+}
+
 export interface RetrievalDiagnostics {
   mode: RetrievalMode;
   totalDurationMs: number;
@@ -73,6 +89,7 @@ export interface RetrievalDiagnostics {
   dense: RetrievalMethodDiagnostics;
   keyword: RetrievalMethodDiagnostics;
   rrfDurationMs?: number;
+  multiQuery?: MultiQueryRunDiagnostics;
   fusedCount: number;
   degraded: boolean;
   failures: Array<{ method: RetrievalSource | "embedding"; code: string }>;
