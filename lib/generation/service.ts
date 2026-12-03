@@ -9,6 +9,7 @@ import { GenerationError } from "@/lib/generation/errors";
 import { resolveGenerationConfig } from "@/lib/generation/config";
 import { createGenerationProvider } from "@/lib/generation/provider";
 import { resolvePromptVersion } from "@/lib/prompts/registry";
+import { logStructured } from "@/lib/observability/log";
 import {
   buildGroundedSystemInstruction,
   buildGroundedUserPrompt,
@@ -120,6 +121,13 @@ const defaultDeps: GenerationDeps = {
 const ABSTENTION_ANSWER =
   "I couldn't find enough information in your uploaded documents to answer this question.";
 
+function logFallback(stage: string, error: unknown): void {
+  logStructured("generation.fallback", {
+    stage,
+    reason: error instanceof Error ? error.message.slice(0, 200) : "unknown",
+  });
+}
+
 function uniqueQueries(queries: string[]): string[] {
   const seen = new Set<string>();
   const result: string[] = [];
@@ -212,7 +220,8 @@ export async function generateGroundedAnswer(
       ...params.rerankConfig,
       ...(params.rerank !== undefined ? { enabled: params.rerank } : {}),
     });
-  } catch {
+  } catch (error) {
+    logFallback("rerank_config", error);
     rerankConfig = resolveRerankConfig({ enabled: false });
   }
 
@@ -223,7 +232,8 @@ export async function generateGroundedAnswer(
       ...params.mmrConfig,
       ...(params.mmr !== undefined ? { enabled: params.mmr } : {}),
     });
-  } catch {
+  } catch (error) {
+    logFallback("mmr_config", error);
     mmrConfig = resolveMMRConfig({ enabled: false });
   }
 
@@ -235,7 +245,8 @@ export async function generateGroundedAnswer(
       ...deps.contextConfig,
       ...params.contextConfig,
     });
-  } catch {
+  } catch (error) {
+    logFallback("context_config", error);
     contextConfig = resolveContextConfig({ enabled: false });
   }
 
@@ -246,7 +257,8 @@ export async function generateGroundedAnswer(
       ...params.groundingConfig,
       ...(params.grounding !== undefined ? { enabled: params.grounding } : {}),
     });
-  } catch {
+  } catch (error) {
+    logFallback("grounding_config", error);
     groundingConfig = resolveGroundingConfig({ enabled: false });
   }
 
@@ -265,7 +277,8 @@ export async function generateGroundedAnswer(
       ...(params.rewriteConfig ? { config: params.rewriteConfig } : {}),
       ...(params.abortSignal ? { abortSignal: params.abortSignal } : {}),
     });
-  } catch {
+  } catch (error) {
+    logFallback("query_rewrite", error);
     queryRewrite = fallbackQueryRewrite(
       params.query,
       "REWRITE_FAILED",
@@ -324,7 +337,8 @@ export async function generateGroundedAnswer(
       });
       results = reranked.results;
       rerankDiagnostics = reranked.diagnostics;
-    } catch {
+    } catch (error) {
+      logFallback("rerank", error);
       results = retrieval.results;
     }
   }
@@ -343,7 +357,8 @@ export async function generateGroundedAnswer(
       });
       results = diversified.results;
       mmrDiagnostics = diversified.diagnostics;
-    } catch {
+    } catch (error) {
+      logFallback("mmr", error);
       results = results.slice(0, finalTopK);
     }
   } else {
@@ -412,7 +427,8 @@ export async function generateGroundedAnswer(
   let parsed: GroundedResponse;
   try {
     parsed = groundedResponseSchema.parse(JSON.parse(raw));
-  } catch {
+  } catch (error) {
+    logFallback("response_validation", error);
     return {
       answer: ABSTENTION_ANSWER,
       citations: [],
