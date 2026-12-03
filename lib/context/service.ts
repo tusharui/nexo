@@ -1,4 +1,5 @@
 import { resolveContextConfig } from "@/lib/context/config";
+import { sanitizeEvidenceText } from "@/lib/security/prompt-injection";
 import type {
   ContextConfig,
   ContextDiagnostics,
@@ -89,7 +90,7 @@ function buildBlock(source: ContextSource): string {
     source.pageNumber !== undefined ? `Page: ${source.pageNumber}` : null,
     `Chunk ID: ${source.chunkId}`,
     "Content:",
-    source.content,
+    sanitizeEvidenceText(source.content),
   ]
     .filter((line): line is string => line !== null)
     .join("\n");
