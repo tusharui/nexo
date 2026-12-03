@@ -114,6 +114,40 @@ export function validateUploadFile(input: UploadFileInput): ValidatedUploadFile 
   };
 }
 
+export function detectFileSignature(bytes: Uint8Array): SupportedExtension | null {
+  if (bytes.length >= 5 &&
+    bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 &&
+    bytes[3] === 0x46 && bytes[4] === 0x2d) {
+    return ".pdf";
+  }
+  if (
+    bytes.length >= 4 &&
+    bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04
+  ) {
+    const header = Buffer.from(bytes.subarray(0, Math.min(4096, bytes.length))).toString("latin1");
+    return header.includes("word/") ? ".docx" : null;
+  }
+  try {
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    if (!text.includes("\u0000")) return ".txt";
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export function validateFileSignature(
+  bytes: Uint8Array,
+  expected: SupportedExtension,
+): void {
+  const detected = detectFileSignature(bytes);
+  if (detected !== expected && !(expected === ".md" && detected === ".txt")) {
+    throw new FileValidationError(
+      `File contents do not match the ${expected} extension`,
+    );
+  }
+}
+
 export function buildStorageKey(params: {
   organizationId: string;
   knowledgeBaseId: string;

@@ -7,6 +7,7 @@ import {
 } from "@/lib/documents/blob";
 import {
   FileValidationError,
+  validateFileSignature,
   validateUploadFile,
 } from "@/lib/documents/file-validation";
 import { ExtractionError, type ExtractionErrorCode } from "@/lib/extraction/errors";
@@ -171,6 +172,22 @@ export async function extractDocument(
         "Stored file size does not match document metadata",
         false,
       );
+    }
+
+    const expected = document.originalFilename
+      .slice(document.originalFilename.lastIndexOf("."))
+      .toLowerCase();
+    try {
+      validateFileSignature(new Uint8Array(bytes), expected as never);
+    } catch (error) {
+      if (error instanceof FileValidationError) {
+        throw new ExtractionError(
+          "CORRUPTED_FILE",
+          "Stored file contents do not match its declared format",
+          false,
+        );
+      }
+      throw error;
     }
 
     const parser = getParser(document.originalFilename);
