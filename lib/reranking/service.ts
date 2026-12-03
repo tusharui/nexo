@@ -73,12 +73,16 @@ export function prepareRerankCandidates(
   return prepared;
 }
 
-export function estimateRerankCost(usage: RerankUsage, config: RerankConfig): number {
+export function estimateRerankCost(
+  usage: RerankUsage,
+  config: RerankConfig,
+  assumeSearchUnit = false,
+): number {
   const hasUsage =
     usage.searchUnits !== undefined ||
     usage.inputTokens !== undefined ||
     usage.outputTokens !== undefined;
-  const searchUnits = usage.searchUnits ?? (hasUsage ? undefined : 1);
+  const searchUnits = usage.searchUnits ?? (assumeSearchUnit && !hasUsage ? 1 : undefined);
   let cost = 0;
   if (searchUnits !== undefined) {
     cost += (searchUnits / 1000) * config.searchCostPerThousandUnits;
@@ -337,7 +341,8 @@ export async function rerankChunks(
   }
 
   const responseUsage = response?.usage ?? {};
-  const estimatedCostUsd = estimateRerankCost(responseUsage, config);
+  const failureCostUsd = estimateRerankCost(responseUsage, config);
+  const estimatedCostUsd = estimateRerankCost(responseUsage, config, true);
 
   if (failure || !response) {
     const results = candidates.slice(0, topN);
@@ -356,7 +361,7 @@ export async function rerankChunks(
       degraded: true,
       failureCode: failure?.code ?? "PROVIDER_UNAVAILABLE",
       usage: responseUsage,
-      estimatedCostUsd,
+      estimatedCostUsd: failureCostUsd,
     };
     logRerank({ ...logFields, diagnostics });
     return { results, diagnostics };
@@ -380,7 +385,7 @@ export async function rerankChunks(
       degraded: true,
       failureCode: "INVALID_RESPONSE",
       usage: responseUsage,
-      estimatedCostUsd,
+      estimatedCostUsd: failureCostUsd,
     };
     logRerank({ ...logFields, diagnostics });
     return { results, diagnostics };
