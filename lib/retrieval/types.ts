@@ -40,6 +40,15 @@ export interface RetrievedChunkMetadata {
   characterCount?: number;
 }
 
+export interface RerankChunkMetadata {
+  score: number;
+  rank: number;
+  provider: string;
+  model: string;
+  previousScore: number;
+  previousRank: number;
+}
+
 export interface RetrievedChunk {
   chunkId: string;
   documentId: string;
@@ -55,6 +64,7 @@ export interface RetrievedChunk {
   dense?: ChunkSourceRank;
   keyword?: ChunkSourceRank;
   matchedLists?: number;
+  rerank?: RerankChunkMetadata;
   metadata: RetrievedChunkMetadata;
 }
 
