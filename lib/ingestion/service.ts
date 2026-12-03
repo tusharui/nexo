@@ -33,6 +33,7 @@ import {
 } from "@/lib/qdrant/service";
 import { reconcileDocumentVectors } from "@/lib/ingestion/sync";
 import { invalidateDocument, invalidateKnowledgeBase } from "@/lib/query/cache";
+import { recordDocumentProcessed, recordRetry } from "@/lib/cost/tracking";
 
 export interface IngestionServiceDeps {
   load: typeof getIngestionDocument;
@@ -330,6 +331,7 @@ export async function processDocumentIngestion(
     }
     invalidateKnowledgeBase(document.knowledgeBaseId);
     invalidateDocument(documentId);
+    recordDocumentProcessed(chunks);
 
     const event: ProcessingEventInput = {
       ...fields,
@@ -409,6 +411,7 @@ async function concludeFailure(input: ConcludeFailureInput): Promise<IngestionRe
       await deps.cleanupVectors(document.id, document.organizationId).catch(() => undefined);
       return { outcome: "cancelled", documentId: document.id, jobId, attempt };
     }
+    recordRetry();
     await deps.record({
       ...fields,
       status: "retry_scheduled",

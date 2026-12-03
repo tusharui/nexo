@@ -15,6 +15,7 @@ import { persistQueryExchange, type PersistedQuery } from "@/lib/query/persisten
 import { processQuery, type ProcessedQuery } from "@/lib/query/processing";
 import { resolveQueryEngineConfig } from "@/lib/query/config";
 import { resolvePromptVersion } from "@/lib/prompts/registry";
+import { recordGenerationUsage, recordQuery } from "@/lib/cost/tracking";
 import type { ConversationTurn } from "@/lib/conversation/types";
 import type { QueryMetrics } from "@/lib/query/metrics";
 import type {
@@ -194,6 +195,9 @@ export async function executeQuery(
     if (input.abortSignal?.aborted) {
       throw new HttpError("Generation was stopped", 499, "ABORTED");
     }
+
+    recordQuery(Boolean(cached));
+    if (result.usage && !cached) recordGenerationUsage(result.usage);
 
     const persisted =
       input.persist && input.conversationId
