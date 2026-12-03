@@ -333,7 +333,6 @@ export default function ChatInterface() {
         throw new Error(readApiError(data));
       }
 
-      let displayedLength = 0;
       await readSse(response, (event, data) => {
         if (event === "token" && typeof data === "object" && data !== null && "text" in data) {
           const text = (data as { text: unknown }).text;
@@ -345,7 +344,6 @@ export default function ChatInterface() {
                   : message,
               ),
             );
-            displayedLength += text.length;
           }
         } else if (event === "citations" && typeof data === "object" && data !== null && "citations" in data) {
           const citations = (data as { citations: unknown }).citations;
@@ -364,7 +362,6 @@ export default function ChatInterface() {
         }
       });
 
-      void displayedLength;
       await loadConversation(organizationId, conversation);
     } catch (cause) {
       if (controller.signal.aborted) {
@@ -572,7 +569,11 @@ export default function ChatInterface() {
 
           {selectedCitation && (
             <div className="px-4 pb-2">
-              <SourceReference citation={selectedCitation} onClose={() => setSelectedCitation(null)} />
+              <SourceReference
+                citation={selectedCitation}
+                organizationId={organizationId}
+                onClose={() => setSelectedCitation(null)}
+              />
             </div>
           )}
 
