@@ -1,5 +1,5 @@
 import { connection } from "next/server";
-import { getDocument, NotFoundError } from "@/lib/db/access";
+import { getOwnedDocument, NotFoundError } from "@/lib/db/access";
 import { vercelBlobGateway } from "@/lib/documents/blob";
 import {
   documentIdParamSchema,
@@ -19,7 +19,7 @@ export async function GET(request: Request, context: RouteContext) {
     const documentId = parseRequest(documentIdParamSchema, id);
     const params = Object.fromEntries(new URL(request.url).searchParams.entries());
     const query = parseRequest(organizationQuerySchema, params);
-    const document = await getDocument(query.organizationId, userId, documentId);
+    const document = await getOwnedDocument(query.organizationId, userId, documentId);
     if (!document) {
       throw new NotFoundError("Document not found in this organization");
     }
