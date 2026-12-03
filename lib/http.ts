@@ -15,6 +15,7 @@ import { DocumentCleanupError } from "@/lib/documents/service";
 import { RetrievalError } from "@/lib/retrieval/errors";
 import { GenerationError } from "@/lib/generation/errors";
 import { RateLimitError } from "@/lib/rate-limit";
+import { QueryProcessingError } from "@/lib/query/processing";
 
 export class HttpError extends Error {
   readonly status: number;
@@ -46,6 +47,13 @@ export function parseRequest<T>(schema: z.ZodType<T>, value: unknown): T {
 
 export function apiErrorResponse(error: unknown): NextResponse {
   if (error instanceof HttpError) {
+    return NextResponse.json(
+      { error: { code: error.code, message: error.message } },
+      { status: error.status },
+    );
+  }
+
+  if (error instanceof QueryProcessingError) {
     return NextResponse.json(
       { error: { code: error.code, message: error.message } },
       { status: error.status },
@@ -103,8 +111,10 @@ export function apiErrorResponse(error: unknown): NextResponse {
 
   if (error instanceof RetrievalError) {
     const status =
-      error.code === "INVALID_QUERY" || error.code === "INVALID_CONFIG" || error.code === "INVALID_FILTER"
-        ? 400
+      error.code === "ABORTED"
+        ? 499
+        : error.code === "INVALID_QUERY" || error.code === "INVALID_CONFIG" || error.code === "INVALID_FILTER"
+          ? 400
         : error.code === "UNAUTHORIZED"
           ? 403
           : error.code === "NOT_FOUND" || error.code === "CONTENT_MISSING"
@@ -126,9 +136,11 @@ export function apiErrorResponse(error: unknown): NextResponse {
           ? 403
           : error.code === "NOT_FOUND"
             ? 404
-            : error.code === "RATE_LIMITED" || error.code === "TIMEOUT"
-              ? 502
-              : 500;
+            : error.code === "RATE_LIMITED"
+              ? 429
+              : error.code === "TIMEOUT"
+                ? 504
+                : 502;
     return NextResponse.json(
       { error: { code: error.code, message: error.message } },
       { status },
