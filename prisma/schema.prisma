@@ -55,27 +55,74 @@ model Document {
   fileSize            BigInt              @db.BigInt
   storageKey          String              @unique @db.VarChar(1024)
   storageUrl          String?             @db.Text
-  status              DocumentStatus      @default(PENDING)
-  errorMessage        String?             @db.Text
-  processingStartedAt DateTime?           @db.Timestamptz(3)
-  totalChunks         Int                 @default(0)
-  indexedChunks       Int                 @default(0)
-  indexedAt           DateTime?           @db.Timestamptz(3)
-  indexingError       String?             @db.Text
-  deletionStartedAt   DateTime?           @db.Timestamptz(3)
-  deletionCompletedAt DateTime?           @db.Timestamptz(3)
-  deletionError       String?             @db.Text
-  deletionAttempts    Int                 @default(0)
-  createdAt           DateTime            @default(now()) @db.Timestamptz(3)
-  updatedAt           DateTime            @updatedAt @db.Timestamptz(3)
-  knowledgeBase       KnowledgeBase       @relation(fields: [knowledgeBaseId], references: [id], onDelete: Cascade, onUpdate: Cascade)
-  chunks              DocumentChunk[]
-  citations           Citation[]
-  extraction          DocumentExtraction?
+  status               DocumentStatus           @default(PENDING)
+  errorMessage         String?                  @db.Text
+  jobId                String?                  @db.VarChar(255)
+  contentHash          String?                  @db.VarChar(128)
+  processingStartedAt  DateTime?                @db.Timestamptz(3)
+  processingCompletedAt DateTime?               @db.Timestamptz(3)
+  retryCount           Int                      @default(0)
+  attemptCount         Int                      @default(0)
+  failureReason        String?                  @db.Text
+  nextAttemptAt        DateTime?                @db.Timestamptz(3)
+  durationMs           Int?
+  totalChunks          Int                      @default(0)
+  indexedChunks        Int                      @default(0)
+  indexedAt            DateTime?                @db.Timestamptz(3)
+  indexingError        String?                  @db.Text
+  deletionStartedAt    DateTime?                @db.Timestamptz(3)
+  deletionCompletedAt  DateTime?                @db.Timestamptz(3)
+  deletionError        String?                  @db.Text
+  deletionAttempts     Int                      @default(0)
+  createdAt            DateTime                 @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime                 @updatedAt @db.Timestamptz(3)
+  knowledgeBase        KnowledgeBase            @relation(fields: [knowledgeBaseId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  chunks               DocumentChunk[]
+  citations            Citation[]
+  extraction           DocumentExtraction?
+  processingEvents     DocumentProcessingEvent[]
+  outbox               IngestionOutbox?
 
+  @@unique([knowledgeBaseId, uploadedBy, contentHash], name: "Document_dedupe_key")
   @@index([knowledgeBaseId, status])
   @@index([knowledgeBaseId, createdAt])
   @@index([uploadedBy])
+  @@index([contentHash])
+  @@index([jobId])
+}
+
+model IngestionOutbox {
+  id          String               @id @default(uuid()) @db.Uuid
+  documentId  String               @unique @db.Uuid
+  eventId     String               @db.VarChar(255)
+  name        String               @db.VarChar(100)
+  status      IngestionOutboxStatus @default(PENDING)
+  attempts    Int                  @default(0)
+  payload     Json                 @db.JsonB
+  lastError   String?              @db.Text
+  createdAt   DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime             @updatedAt @db.Timestamptz(3)
+  publishedAt DateTime?            @db.Timestamptz(3)
+  document    Document             @relation(fields: [documentId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([status, createdAt])
+}
+
+model DocumentProcessingEvent {
+  id          String   @id @default(uuid()) @db.Uuid
+  documentId  String   @db.Uuid
+  jobId       String?  @db.VarChar(255)
+  stage       String   @db.VarChar(64)
+  status      String   @db.VarChar(64)
+  attempt     Int      @default(0)
+  message     String?  @db.Text
+  chunkCount  Int?
+  vectorCount Int?
+  durationMs  Int?
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  document    Document @relation(fields: [documentId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([documentId, createdAt])
 }
 
 model DocumentExtraction {
@@ -188,6 +235,9 @@ enum MembershipRole {
 
 enum DocumentStatus {
   PENDING
+  UPLOADED
+  QUEUED
+  RETRYING
   PROCESSING
   EXTRACTED
   CHUNKING
@@ -212,5 +262,13 @@ enum EmbeddingStatus {
   PENDING
   PROCESSING
   SUCCEEDED
+  FAILED
+}
+
+enum IngestionOutboxStatus {
+  PENDING
+  PUBLISHING
+  PUBLISHED
+  CANCELLED
   FAILED
 }
