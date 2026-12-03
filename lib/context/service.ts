@@ -79,10 +79,13 @@ function selectHistory(
 }
 
 function buildBlock(source: ContextSource): string {
+  const marker = source.evidenceId.replace(/^E/, "");
   return [
     `[${source.sourceId}]`,
     `Evidence: ${source.evidenceId}`,
+    `Citation: [${marker}]`,
     `Document: ${source.documentName}`,
+    `Document ID: ${source.documentId}`,
     source.pageNumber !== undefined ? `Page: ${source.pageNumber}` : null,
     `Chunk ID: ${source.chunkId}`,
     "Content:",
