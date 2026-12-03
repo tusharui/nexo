@@ -24,6 +24,7 @@ export interface GenerationResult {
   insufficientContext: boolean;
   queryRewrite?: import("@/lib/query-rewriting/types").QueryRewriteResult;
   rerank?: import("@/lib/reranking/types").RerankDiagnostics;
+  mmr?: import("@/lib/mmr/types").MMRDiagnostics;
 }
 
 export interface GenerationConfig {

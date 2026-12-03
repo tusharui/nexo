@@ -7,9 +7,12 @@ import { retrievalFilterInputSchema } from "@/lib/retrieval/filters/schema";
 import { directQueryRewrite, rewriteQuery } from "@/lib/query-rewriting/service";
 import { resolveRerankConfig } from "@/lib/reranking/config";
 import { rerankChunks } from "@/lib/reranking/service";
+import { resolveMMRConfig } from "@/lib/mmr/config";
+import { mmrSelect } from "@/lib/mmr/service";
 import { apiErrorResponse, parseRequest, requireUserId } from "@/lib/http";
 import type { RetrievalQueryInput } from "@/lib/retrieval/types";
 import type { RerankConfig, RerankDiagnostics } from "@/lib/reranking/types";
+import type { MMRConfig, MMRDiagnostics } from "@/lib/mmr/types";
 
 const historySchema = z
   .array(
@@ -29,6 +32,7 @@ const requestSchema = z.object({
   history: historySchema.optional(),
   rewriteQuery: z.boolean().optional(),
   rerank: z.boolean().optional(),
+  mmr: z.boolean().optional(),
 });
 
 const paramsSchema = z.object({
@@ -63,10 +67,21 @@ export async function POST(request: Request, context: RouteContext) {
       rerankConfig = resolveRerankConfig({ enabled: false });
     }
 
-    const finalTopK = body.topK ?? 5;
-    const candidateTopK = rerankConfig.enabled
-      ? Math.max(finalTopK, rerankConfig.maxCandidates)
-      : finalTopK;
+    let mmrConfig: MMRConfig;
+    try {
+      mmrConfig = resolveMMRConfig({
+        ...(body.mmr !== undefined ? { enabled: body.mmr } : {}),
+      });
+    } catch {
+      mmrConfig = resolveMMRConfig({ enabled: false });
+    }
+
+    const finalTopK = body.topK ?? (mmrConfig.enabled ? mmrConfig.finalTopK : 5);
+    const candidateTopK = Math.max(
+      finalTopK,
+      mmrConfig.enabled ? mmrConfig.candidateTopK : finalTopK,
+      rerankConfig.enabled ? rerankConfig.maxCandidates : finalTopK,
+    );
 
     const retrievalInput: RetrievalQueryInput = {
       userId,
@@ -92,11 +107,14 @@ export async function POST(request: Request, context: RouteContext) {
 
     let results = result.results;
     let rerankDiagnostics: RerankDiagnostics | undefined;
+    let mmrDiagnostics: MMRDiagnostics | undefined;
+    const retrievalQuery = queryRewrite.rewrittenQuery || searchQueries[0] || body.query;
+
     if (rerankConfig.enabled) {
       const reranked = await rerankChunks({
-        query: queryRewrite.rewrittenQuery || searchQueries[0] || body.query,
+        query: retrievalQuery,
         chunks: result.results,
-        topN: finalTopK,
+        topN: mmrConfig.enabled ? candidateTopK : finalTopK,
         config: rerankConfig,
         knowledgeBaseId,
         ...(result.results[0]?.organizationId
@@ -105,14 +123,30 @@ export async function POST(request: Request, context: RouteContext) {
       });
       results = reranked.results;
       rerankDiagnostics = reranked.diagnostics;
+    }
+
+    if (mmrConfig.enabled) {
+      const diversified = await mmrSelect({
+        query: retrievalQuery,
+        chunks: results,
+        topK: finalTopK,
+        config: mmrConfig,
+        knowledgeBaseId,
+        ...(results[0]?.organizationId
+          ? { organizationId: results[0].organizationId }
+          : {}),
+      });
+      results = diversified.results;
+      mmrDiagnostics = diversified.diagnostics;
     } else {
-      results = result.results.slice(0, finalTopK);
+      results = results.slice(0, finalTopK);
     }
 
     return NextResponse.json({
       ...result,
       results,
       ...(rerankDiagnostics ? { rerank: rerankDiagnostics } : {}),
+      ...(mmrDiagnostics ? { mmr: mmrDiagnostics } : {}),
       queryRewrite,
     });
   } catch (error) {

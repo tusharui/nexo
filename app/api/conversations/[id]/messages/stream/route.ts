@@ -18,6 +18,7 @@ const bodySchema = z.object({
   filters: retrievalFilterInputSchema.optional(),
   retrievalMode: z.enum(["hybrid", "dense", "keyword"]).optional(),
   rerank: z.boolean().optional(),
+  mmr: z.boolean().optional(),
 });
 
 interface RouteContext {
@@ -95,6 +96,7 @@ export async function POST(request: Request, context: RouteContext) {
             topK: body.topK,
             retrievalMode: body.retrievalMode,
             rerank: body.rerank,
+            mmr: body.mmr,
             history,
             abortSignal: controllerAbort.signal,
             onToken: (text) => {
