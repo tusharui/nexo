@@ -510,7 +510,13 @@ export default function ChatInterface() {
                       {renderAnswer(message.content, message.citations, setSelectedCitation)}
                     </p>
                     {message.streaming && (
-                      <span className="mt-2 inline-block h-2 w-2 animate-pulse rounded-full bg-current" />
+                      <span
+                        role="status"
+                        aria-live="polite"
+                        className="mt-2 inline-block h-2 w-2 animate-pulse rounded-full bg-current"
+                      >
+                        <span className="sr-only">Generating answer</span>
+                      </span>
                     )}
                     {message.role === "ASSISTANT" && message.citations && message.citations.length > 0 && (
                       <div className="mt-3 border-t border-zinc-200 pt-3 text-xs dark:border-zinc-700">
@@ -552,7 +558,10 @@ export default function ChatInterface() {
           </div>
 
           {error && (
-            <div className="mx-4 rounded-lg bg-red-100 p-3 text-sm text-red-800 dark:bg-red-950 dark:text-red-200">
+            <div
+              role="alert"
+              className="mx-4 rounded-lg bg-red-100 p-3 text-sm text-red-800 dark:bg-red-950 dark:text-red-200"
+            >
               {error}
               {retryContent && (
                 <button
@@ -579,6 +588,7 @@ export default function ChatInterface() {
 
           <div className="border-t border-zinc-200 p-4 dark:border-zinc-800">
             <textarea
+              aria-label="Question about your documents"
               className="w-full resize-none rounded-lg border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
               rows={3}
               placeholder="Ask a question about your documents…"

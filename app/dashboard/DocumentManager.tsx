@@ -578,8 +578,8 @@ export default function DocumentManager() {
             Refresh status
           </button>
         </div>
-        {error && <p className="mb-3 rounded-lg bg-red-100 p-3 text-sm text-red-800 dark:bg-red-950 dark:text-red-200">{error}</p>}
-        {notice && <p className="mb-3 rounded-lg bg-emerald-100 p-3 text-sm text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">{notice}</p>}
+        {error && <p role="alert" className="mb-3 rounded-lg bg-red-100 p-3 text-sm text-red-800 dark:bg-red-950 dark:text-red-200">{error}</p>}
+        {notice && <p role="status" aria-live="polite" className="mb-3 rounded-lg bg-emerald-100 p-3 text-sm text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">{notice}</p>}
         {documents.length === 0 ? (
           <p className="py-8 text-center text-sm text-zinc-500">
             No documents yet. Upload a file to get started.
@@ -624,7 +624,11 @@ export default function DocumentManager() {
                       {new Date(document.createdAt).toLocaleString()}
                     </td>
                     <td className="py-3 pr-4">
-                      <span className={`rounded-full px-2 py-1 text-xs font-medium ${statusClass(document.status)}`}>
+                      <span
+                        role="status"
+                        aria-live="polite"
+                        className={`rounded-full px-2 py-1 text-xs font-medium ${statusClass(document.status)}`}
+                      >
                         {statusLabel(document.status)}
                       </span>
                     </td>
