@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { Prisma } from "@/lib/generated/prisma/client";
 import { requireMembership } from "@/lib/db/access";
 import { ChunkingError } from "@/lib/chunking/errors";
+import { toStableChunkId } from "@/lib/ingestion/ids";
 import type { ExtractionSection } from "@/lib/extraction/types";
 import type { TextChunk } from "@/lib/chunking/types";
 
@@ -188,6 +189,7 @@ export async function persistChunks(
         };
 
         return {
+          id: toStableChunkId(documentId, chunk.index, chunk.content),
           documentId,
           chunkIndex: chunk.index,
           content: chunk.content,
