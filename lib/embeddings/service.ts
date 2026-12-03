@@ -132,7 +132,7 @@ export async function embedDocumentChunks(
     return { outcome: "embedded", documentId, embeddings: [] };
   }
 
-  if (target.status !== "CHUNKED" && target.status !== "EMBEDDED" && target.status !== "FAILED") {
+  if (target.status !== "CHUNKED" && target.status !== "EMBEDDED" && target.status !== "FAILED" && target.status !== "PROCESSING") {
     return { outcome: "skipped", documentId, reason: "not_ready" };
   }
 

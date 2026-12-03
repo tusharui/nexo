@@ -65,7 +65,7 @@ export async function claimDocumentForIndexing(
   documentId: string,
 ): Promise<IndexClaimOutcome> {
   const now = new Date();
-  const allowedStatuses = ["CHUNKED", "EMBEDDED", "INDEXED", "FAILED"];
+  const allowedStatuses = ["CHUNKED", "EMBEDDED", "INDEXED", "FAILED", "PROCESSING"];
 
   return prisma.$transaction(async (tx) => {
     const document = await tx.document.findUnique({
