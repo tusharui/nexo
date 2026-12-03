@@ -13,7 +13,6 @@ import { processDocumentIngestion, type IngestionServiceDeps } from "@/lib/inges
 import type { IngestionDocument } from "@/lib/ingestion/types";
 import { executeQuery } from "@/lib/query/engine";
 import { clearQueryCache } from "@/lib/query/cache";
-import type { DocumentCreateInput } from "@/lib/validation";
 
 const userId = "user_owner";
 const organizationId = "11111111-1111-4111-8111-111111111111";
@@ -105,7 +104,7 @@ test("full authenticated RAG workflow completes and isolates other users", async
       file: { filename: "guide.txt", mimeType: "text/plain", size: 56 },
     },
     {
-      createDocument: async (_org, _user, _input: DocumentCreateInput) => ({
+      createDocument: async () => ({
         id: documentId,
         storageKey: `organizations/${organizationId}/documents/${documentId}/guide.txt`,
       }),
