@@ -1,9 +1,20 @@
 import { z } from "zod";
 import { NextResponse } from "next/server";
 import { connection } from "next/server";
-import { generateGroundedAnswer } from "@/lib/generation/service";
+import { prisma } from "@/lib/db";
+import { NotFoundError, requireMembership } from "@/lib/db/access";
+import { executeQuery } from "@/lib/query/engine";
 import { retrievalFilterInputSchema } from "@/lib/retrieval/filters/schema";
 import { apiErrorResponse, parseRequest, requireUserId } from "@/lib/http";
+
+const historySchema = z
+  .array(
+    z.object({
+      role: z.enum(["user", "assistant"]),
+      content: z.string().trim().min(1).max(4000),
+    }),
+  )
+  .max(12);
 
 const requestSchema = z.object({
   query: z.string().trim().min(1).max(1000),
@@ -11,6 +22,12 @@ const requestSchema = z.object({
   documentId: z.uuid().optional(),
   filters: retrievalFilterInputSchema.optional(),
   retrievalMode: z.enum(["hybrid", "dense", "keyword"]).optional(),
+  conversationId: z.uuid().optional(),
+  history: historySchema.optional(),
+  rewriteQuery: z.boolean().optional(),
+  rerank: z.boolean().optional(),
+  mmr: z.boolean().optional(),
+  persist: z.boolean().default(false),
 });
 
 const paramsSchema = z.object({
@@ -29,14 +46,32 @@ export async function POST(request: Request, context: RouteContext) {
     const knowledgeBaseId = parseRequest(paramsSchema, { id }).id;
     const body = parseRequest(requestSchema, await request.json());
 
-    const result = await generateGroundedAnswer({
+    const knowledgeBase = await prisma.knowledgeBase.findUnique({
+      where: { id: knowledgeBaseId },
+      select: { organizationId: true },
+    });
+    if (!knowledgeBase) {
+      throw new NotFoundError("Knowledge base not found in this organization");
+    }
+    await requireMembership(knowledgeBase.organizationId, userId);
+
+    const result = await executeQuery({
       userId,
+      organizationId: knowledgeBase.organizationId,
       knowledgeBaseId,
       query: body.query,
-      topK: body.topK,
+      conversationId: body.conversationId,
+      history: body.history,
       documentId: body.documentId,
       filters: body.filters,
+      topK: body.topK,
       retrievalMode: body.retrievalMode,
+      rerank: body.rerank,
+      mmr: body.mmr,
+      persist: body.persist,
+      ...(body.rewriteQuery === false
+        ? { rewriteConfig: { enabled: false } as never }
+        : {}),
     });
 
     return NextResponse.json(result);
