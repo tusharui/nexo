@@ -25,6 +25,8 @@ export interface GenerationResult {
   queryRewrite?: import("@/lib/query-rewriting/types").QueryRewriteResult;
   rerank?: import("@/lib/reranking/types").RerankDiagnostics;
   mmr?: import("@/lib/mmr/types").MMRDiagnostics;
+  context?: import("@/lib/context/types").ContextDiagnostics;
+  contextTokens?: import("@/lib/context/types").ContextTokenUsage;
 }
 
 export interface GenerationConfig {

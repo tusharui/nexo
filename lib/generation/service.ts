@@ -9,13 +9,16 @@ import { GenerationError } from "@/lib/generation/errors";
 import { resolveGenerationConfig } from "@/lib/generation/config";
 import { createGeminiGenerationClient } from "@/lib/generation/client";
 import { modelResponseSchema } from "@/lib/generation/schema";
-import { buildSystemInstruction, buildUserPrompt, prepareContext } from "@/lib/generation/prompt";
+import { buildSystemInstruction, buildUserPrompt } from "@/lib/generation/prompt";
+import { prepareGenerationContext } from "@/lib/context/service";
+import { resolveContextConfig } from "@/lib/context/config";
 import { resolveCitations } from "@/lib/generation/citations";
 import { fallbackQueryRewrite } from "@/lib/query-rewriting/service";
 import { contextualizeQuery } from "@/lib/conversation/service";
 import type { QueryRewriteConfig, QueryRewriteResult } from "@/lib/query-rewriting/types";
 import type { RerankConfig, RerankDiagnostics } from "@/lib/reranking/types";
 import type { MMRConfig, MMRDiagnostics } from "@/lib/mmr/types";
+import type { ContextConfig, ContextDiagnostics, ContextTokenUsage } from "@/lib/context/types";
 import type {
   GenerationConfig,
   GenerationResult,
@@ -43,6 +46,7 @@ export interface GenerationDeps {
   rerankConfig: Partial<RerankConfig>;
   mmr: typeof mmrSelect;
   mmrConfig: Partial<MMRConfig>;
+  contextConfig: Partial<ContextConfig>;
   rewrite: (input: {
     query: string;
     history?: Array<{ role: "user" | "assistant"; content: string }>;
@@ -82,6 +86,7 @@ const defaultDeps: GenerationDeps = {
   rerankConfig: {},
   mmr: mmrSelect,
   mmrConfig: {},
+  contextConfig: {},
   rewrite: (input) =>
     contextualizeQuery({
       query: input.query,
@@ -166,6 +171,7 @@ export async function generateGroundedAnswer(
     rerankConfig?: Partial<RerankConfig>;
     mmr?: boolean;
     mmrConfig?: Partial<MMRConfig>;
+    contextConfig?: Partial<ContextConfig>;
     history?: Array<{ role: "user" | "assistant"; content: string }>;
     rewriteConfig?: Partial<QueryRewriteConfig>;
     onToken?: (text: string) => void;
@@ -197,6 +203,18 @@ export async function generateGroundedAnswer(
     });
   } catch {
     mmrConfig = resolveMMRConfig({ enabled: false });
+  }
+
+  let contextConfig: ContextConfig;
+  try {
+    contextConfig = resolveContextConfig({
+      maxContextCharacters: config.maxContextCharacters,
+      maxOutputTokens: config.maxOutputTokens,
+      ...deps.contextConfig,
+      ...params.contextConfig,
+    });
+  } catch {
+    contextConfig = resolveContextConfig({ enabled: false });
   }
 
   if (
@@ -298,7 +316,16 @@ export async function generateGroundedAnswer(
     results = results.slice(0, finalTopK);
   }
 
-  const context = prepareContext(results, config.maxContextCharacters);
+  const context = prepareGenerationContext({
+    question: params.query,
+    ...(queryRewrite.standaloneQuery ? { contextualizedQuery: queryRewrite.standaloneQuery } : {}),
+    chunks: results,
+    history: params.history,
+    config: contextConfig,
+  });
+
+  const contextDiagnostics: ContextDiagnostics = context.diagnostics;
+  const contextTokens: ContextTokenUsage = context.tokenUsage;
 
   if (context.sources.length === 0) {
     return {
@@ -308,6 +335,8 @@ export async function generateGroundedAnswer(
       queryRewrite,
       ...(rerankDiagnostics ? { rerank: rerankDiagnostics } : {}),
       ...(mmrDiagnostics ? { mmr: mmrDiagnostics } : {}),
+      context: contextDiagnostics,
+      contextTokens,
     };
   }
 
@@ -317,7 +346,7 @@ export async function generateGroundedAnswer(
     userPrompt: buildUserPrompt({
       question: params.query,
       contextText: context.contextText,
-      history: params.history,
+      history: context.history,
     }),
     temperature: config.temperature,
     maxOutputTokens: config.maxOutputTokens,
@@ -346,6 +375,8 @@ export async function generateGroundedAnswer(
       queryRewrite,
       ...(rerankDiagnostics ? { rerank: rerankDiagnostics } : {}),
       ...(mmrDiagnostics ? { mmr: mmrDiagnostics } : {}),
+      context: contextDiagnostics,
+      contextTokens,
     };
   }
 
@@ -359,5 +390,7 @@ export async function generateGroundedAnswer(
     queryRewrite,
     ...(rerankDiagnostics ? { rerank: rerankDiagnostics } : {}),
     ...(mmrDiagnostics ? { mmr: mmrDiagnostics } : {}),
+    context: contextDiagnostics,
+    contextTokens,
   };
 }
