@@ -17,6 +17,9 @@ interface KnowledgeBase {
 
 type DocumentStatus =
   | "PENDING"
+  | "UPLOADED"
+  | "QUEUED"
+  | "RETRYING"
   | "PROCESSING"
   | "EXTRACTED"
   | "CHUNKING"
@@ -38,7 +41,12 @@ interface DocumentItem {
   fileSize: number;
   status: DocumentStatus;
   errorMessage: string | null;
+  failureReason: string | null;
+  retryCount: number;
+  attemptCount: number;
   totalChunks: number;
+  indexedChunks: number;
+  durationMs: number | null;
   createdAt: string;
 }
 
@@ -95,6 +103,9 @@ function statusClass(status: DocumentStatus): string {
     case "INDEXED":
     case "COMPLETED":
       return "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300";
+    case "UPLOADED":
+    case "QUEUED":
+    case "RETRYING":
     case "PROCESSING":
     case "CHUNKING":
     case "EMBEDDING":
@@ -106,6 +117,31 @@ function statusClass(status: DocumentStatus): string {
     default:
       return "bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300";
   }
+}
+
+const ACTIVE_STATUSES = new Set<DocumentStatus>([
+  "PENDING",
+  "UPLOADED",
+  "QUEUED",
+  "RETRYING",
+  "PROCESSING",
+  "EXTRACTED",
+  "CHUNKING",
+  "CHUNKED",
+  "EMBEDDING",
+  "EMBEDDED",
+  "INDEXING",
+  "INDEXED",
+]);
+
+function statusLabel(status: DocumentStatus): string {
+  if (status === "UPLOADED" || status === "PENDING") return "Uploaded";
+  if (status === "QUEUED") return "Queued";
+  if (status === "RETRYING") return "Retrying";
+  if (status === "CHUNKING" || status === "EMBEDDING" || status === "INDEXING") {
+    return "Processing";
+  }
+  return status;
 }
 
 export default function DocumentManager() {
@@ -122,6 +158,7 @@ export default function DocumentManager() {
   const [notice, setNotice] = useState("");
   const [isDragging, setIsDragging] = useState(false);
   const [deletingId, setDeletingId] = useState("");
+  const [retryingId, setRetryingId] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const refreshDocuments = useCallback(async (org: string, kb: string) => {
@@ -197,6 +234,20 @@ export default function DocumentManager() {
       active = false;
     };
   }, [organizationId, knowledgeBaseId, refreshDocuments]);
+
+  const hasActiveDocuments = documents.some(
+    (document) =>
+      ACTIVE_STATUSES.has(document.status) || document.status === "DELETING",
+  );
+
+  useEffect(() => {
+    if (!organizationId || !knowledgeBaseId || !hasActiveDocuments) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      void refreshDocuments(organizationId, knowledgeBaseId).catch(() => undefined);
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [hasActiveDocuments, organizationId, knowledgeBaseId, refreshDocuments]);
 
   async function handleFiles(files: File[]) {
     setError("");
@@ -293,6 +344,14 @@ export default function DocumentManager() {
               : item,
           ),
         );
+        await apiFetch("/api/documents/ingest", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            organizationId,
+            documentId: authorization.documentId,
+          }),
+        }).catch(() => undefined);
         await refreshDocuments(organizationId, knowledgeBaseId);
         setNotice(`${file.name} uploaded and queued for processing.`);
       } catch (cause) {
@@ -349,6 +408,23 @@ export default function DocumentManager() {
       setError(cause instanceof Error ? cause.message : "Delete failed");
     } finally {
       setDeletingId("");
+    }
+  }
+
+  async function retryDocument(documentId: string) {
+    if (!organizationId || retryingId) return;
+    setError("");
+    setRetryingId(documentId);
+    try {
+      await apiFetch(`/api/documents/${documentId}/retry?organizationId=${encodeURIComponent(organizationId)}`, {
+        method: "POST",
+      });
+      await refreshDocuments(organizationId, knowledgeBaseId);
+      setNotice("Document queued for another processing attempt.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Retry failed");
+    } finally {
+      setRetryingId("");
     }
   }
 
@@ -485,7 +561,23 @@ export default function DocumentManager() {
       </section>
 
       <section className="rounded-xl border border-zinc-200 p-5 dark:border-zinc-800">
-        <h2 className="mb-4 text-lg font-semibold">Documents</h2>
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold">Documents</h2>
+          <button
+            type="button"
+            className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-900"
+            onClick={() => {
+              if (organizationId && knowledgeBaseId) {
+                void refreshDocuments(organizationId, knowledgeBaseId).catch(
+                  (cause: unknown) =>
+                    setError(cause instanceof Error ? cause.message : "Refresh failed"),
+                );
+              }
+            }}
+          >
+            Refresh status
+          </button>
+        </div>
         {error && <p className="mb-3 rounded-lg bg-red-100 p-3 text-sm text-red-800 dark:bg-red-950 dark:text-red-200">{error}</p>}
         {notice && <p className="mb-3 rounded-lg bg-emerald-100 p-3 text-sm text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">{notice}</p>}
         {documents.length === 0 ? (
@@ -510,8 +602,20 @@ export default function DocumentManager() {
                   <tr key={document.id} className="border-t border-zinc-200 dark:border-zinc-800">
                     <td className="py-3 pr-4">
                       <p className="font-medium">{document.name}</p>
-                      {document.errorMessage && (
-                        <p className="text-xs text-red-600">{document.errorMessage}</p>
+                      {(document.failureReason || document.errorMessage) && (
+                        <p className="text-xs text-red-600">
+                          {document.failureReason || document.errorMessage}
+                        </p>
+                      )}
+                      {document.retryCount > 0 && (
+                        <p className="text-xs text-zinc-500">
+                          {document.retryCount} retr{document.retryCount === 1 ? "y" : "ies"} · attempt {document.attemptCount}
+                        </p>
+                      )}
+                      {document.status === "COMPLETED" && document.totalChunks > 0 && (
+                        <p className="text-xs text-zinc-500">
+                          {document.indexedChunks}/{document.totalChunks} chunks indexed
+                        </p>
                       )}
                     </td>
                     <td className="py-3 pr-4 text-zinc-500">{document.originalFilename.split(".").pop()?.toUpperCase()}</td>
@@ -521,11 +625,21 @@ export default function DocumentManager() {
                     </td>
                     <td className="py-3 pr-4">
                       <span className={`rounded-full px-2 py-1 text-xs font-medium ${statusClass(document.status)}`}>
-                        {document.status}
+                        {statusLabel(document.status)}
                       </span>
                     </td>
                     <td className="py-3 text-right">
                       <div className="flex justify-end gap-3">
+                        {document.status === "FAILED" && (
+                          <button
+                            type="button"
+                            className="text-purple-700 hover:underline dark:text-purple-300 disabled:opacity-50"
+                            onClick={() => void retryDocument(document.id)}
+                            disabled={retryingId === document.id}
+                          >
+                            {retryingId === document.id ? "Retrying…" : "Retry"}
+                          </button>
+                        )}
                         <a
                           className="text-purple-700 hover:underline dark:text-purple-300"
                           href={`/api/documents/${document.id}/download?organizationId=${encodeURIComponent(organizationId)}`}
