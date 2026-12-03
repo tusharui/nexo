@@ -7,7 +7,8 @@ import { resolveMMRConfig } from "@/lib/mmr/config";
 import { mmrSelect } from "@/lib/mmr/service";
 import { GenerationError } from "@/lib/generation/errors";
 import { resolveGenerationConfig } from "@/lib/generation/config";
-import { createGeminiGenerationClient } from "@/lib/generation/client";
+import { createGenerationProvider } from "@/lib/generation/provider";
+import { resolvePromptVersion } from "@/lib/prompts/registry";
 import {
   buildGroundedSystemInstruction,
   buildGroundedUserPrompt,
@@ -28,6 +29,7 @@ import type { GroundedResponse } from "@/lib/grounding/schema";
 import type {
   GenerationConfig,
   GenerationResult,
+  TokenUsage,
 } from "@/lib/generation/types";
 import type {
   RetrievedChunk,
@@ -61,6 +63,7 @@ export interface GenerationDeps {
     abortSignal?: AbortSignal;
   }) => Promise<QueryRewriteResult>;
   client: {
+    readonly usage?: TokenUsage;
     generate(params: {
       model: string;
       systemInstruction: string;
@@ -69,6 +72,9 @@ export interface GenerationDeps {
       maxOutputTokens: number;
       requestTimeoutMs: number;
       responseJsonSchema?: unknown;
+      abortSignal?: AbortSignal;
+      maxRetries?: number;
+      retryDelayMs?: number;
     }): Promise<string>;
     stream(params: {
       model: string;
@@ -78,6 +84,9 @@ export interface GenerationDeps {
       maxOutputTokens: number;
       requestTimeoutMs: number;
       responseJsonSchema?: unknown;
+      abortSignal?: AbortSignal;
+      maxRetries?: number;
+      retryDelayMs?: number;
       onToken: (text: string) => void;
     }): Promise<string>;
   };
@@ -104,7 +113,7 @@ const defaultDeps: GenerationDeps = {
       ...(input.config ? { rewriteConfig: input.config } : {}),
       ...(input.abortSignal ? { abortSignal: input.abortSignal } : {}),
     }),
-  client: createGeminiGenerationClient(),
+  client: createGenerationProvider(resolveGenerationConfig().provider),
   config: {},
 };
 
@@ -194,6 +203,7 @@ export async function generateGroundedAnswer(
 ): Promise<GenerationResult> {
   const deps: GenerationDeps = { ...defaultDeps, ...overrides, ...params.overrides };
   const config = resolveGenerationConfig(deps.config);
+  const promptVersion = resolvePromptVersion();
 
   let rerankConfig: RerankConfig;
   try {
@@ -288,6 +298,7 @@ export async function generateGroundedAnswer(
         keywordTopK: Math.min(100, Math.max(10, candidateTopK * 2)),
         finalTopK: candidateTopK,
       },
+      ...(params.abortSignal ? { signal: params.abortSignal } : {}),
     },
     searchQueries,
     candidateTopK,
@@ -360,23 +371,32 @@ export async function generateGroundedAnswer(
       ...(mmrDiagnostics ? { mmr: mmrDiagnostics } : {}),
       context: contextDiagnostics,
       contextTokens,
+      promptVersion,
+      ...(deps.client.usage ? { usage: deps.client.usage } : {}),
+      retrieval: {
+        searchQueries,
+        candidateCount: retrieval.results.length,
+        mode: params.retrievalMode,
+      },
     };
   }
 
   const generateParams = {
     model: config.model,
-    systemInstruction: buildGroundedSystemInstruction(),
+    systemInstruction: buildGroundedSystemInstruction(promptVersion),
     userPrompt: buildGroundedUserPrompt({
       question: params.query,
       contextText: context.contextText,
       history: context.history,
       maxConflicts: groundingConfig.maxConflicts,
-    }),
+    }, promptVersion),
     responseJsonSchema: groundedResponseJsonSchema,
     temperature: config.temperature,
     maxOutputTokens: config.maxOutputTokens,
     requestTimeoutMs: config.requestTimeoutMs,
     abortSignal: params.abortSignal,
+    maxRetries: config.maxRetries,
+    retryDelayMs: config.retryDelayMs,
   };
 
   const raw = params.onToken
@@ -414,6 +434,13 @@ export async function generateGroundedAnswer(
         abstained: true,
         abstentionReason: "INVALID_RESPONSE",
       },
+      promptVersion,
+      ...(deps.client.usage ? { usage: deps.client.usage } : {}),
+      retrieval: {
+        searchQueries,
+        candidateCount: retrieval.results.length,
+        mode: params.retrievalMode,
+      },
     };
   }
 
@@ -445,5 +472,12 @@ export async function generateGroundedAnswer(
     context: contextDiagnostics,
     contextTokens,
     grounding: grounded.diagnostics,
+    promptVersion,
+    ...(deps.client.usage ? { usage: deps.client.usage } : {}),
+    retrieval: {
+      searchQueries,
+      candidateCount: retrieval.results.length,
+      mode: params.retrievalMode,
+    },
   };
 }
