@@ -1,6 +1,8 @@
 import { hybridRetrieve } from "@/lib/retrieval/hybrid";
 import { multiQueryHybridRetrieve } from "@/lib/retrieval/multi-query";
 import { fuseRankedLists } from "@/lib/retrieval/rrf";
+import { resolveRerankConfig } from "@/lib/reranking/config";
+import { rerankChunks } from "@/lib/reranking/service";
 import { GenerationError } from "@/lib/generation/errors";
 import { resolveGenerationConfig } from "@/lib/generation/config";
 import { createGeminiGenerationClient } from "@/lib/generation/client";
@@ -9,6 +11,7 @@ import { buildSystemInstruction, buildUserPrompt, prepareContext } from "@/lib/g
 import { resolveCitations } from "@/lib/generation/citations";
 import { fallbackQueryRewrite, rewriteQuery } from "@/lib/query-rewriting/service";
 import type { QueryRewriteConfig, QueryRewriteResult } from "@/lib/query-rewriting/types";
+import type { RerankConfig, RerankDiagnostics } from "@/lib/reranking/types";
 import type {
   GenerationConfig,
   GenerationResult,
@@ -32,6 +35,8 @@ export type MultiQueryGenerationRetriever = (
 export interface GenerationDeps {
   retrieve: GenerationRetriever;
   retrieveMany?: MultiQueryGenerationRetriever;
+  rerank: typeof rerankChunks;
+  rerankConfig: Partial<RerankConfig>;
   rewrite: (input: {
     query: string;
     history?: Array<{ role: "user" | "assistant"; content: string }>;
@@ -67,6 +72,8 @@ const defaultDeps: GenerationDeps = {
       { ...input, queries },
       { maxQueries: Math.max(1, queries.length) },
     ),
+  rerank: rerankChunks,
+  rerankConfig: {},
   rewrite: (input) => rewriteQuery(input),
   client: createGeminiGenerationClient(),
   config: {},
@@ -141,6 +148,8 @@ export async function generateGroundedAnswer(
     filters?: RetrievalFilters;
     topK?: number;
     retrievalMode?: RetrievalMode;
+    rerank?: boolean;
+    rerankConfig?: Partial<RerankConfig>;
     history?: Array<{ role: "user" | "assistant"; content: string }>;
     rewriteConfig?: Partial<QueryRewriteConfig>;
     onToken?: (text: string) => void;
@@ -151,6 +160,17 @@ export async function generateGroundedAnswer(
 ): Promise<GenerationResult> {
   const deps: GenerationDeps = { ...defaultDeps, ...overrides, ...params.overrides };
   const config = resolveGenerationConfig(deps.config);
+
+  let rerankConfig: RerankConfig;
+  try {
+    rerankConfig = resolveRerankConfig({
+      ...deps.rerankConfig,
+      ...params.rerankConfig,
+      ...(params.rerank !== undefined ? { enabled: params.rerank } : {}),
+    });
+  } catch {
+    rerankConfig = resolveRerankConfig({ enabled: false });
+  }
 
   if (
     (overrides?.retrieve || params.overrides?.retrieve) &&
@@ -179,6 +199,10 @@ export async function generateGroundedAnswer(
     queryRewrite.searchQueries.length > 0
       ? queryRewrite.searchQueries
       : [queryRewrite.rewrittenQuery || params.query];
+  const finalTopK = params.topK ?? 5;
+  const candidateTopK = rerankConfig.enabled
+    ? Math.max(finalTopK, rerankConfig.maxCandidates)
+    : finalTopK;
 
   const retrieval = await retrieveAcrossQueries(
     deps,
@@ -187,21 +211,43 @@ export async function generateGroundedAnswer(
       query: params.query,
       knowledgeBaseId: params.knowledgeBaseId,
       filters: { ...(params.filters ?? {}), ...(params.documentId ? { documentId: params.documentId } : {}) },
-      config: params.topK ? { topK: params.topK } : undefined,
+      config: { topK: candidateTopK },
       mode: params.retrievalMode,
-      hybridConfig: params.topK
-        ? {
-            denseTopK: params.topK,
-            keywordTopK: Math.min(100, Math.max(10, params.topK * 2)),
-            finalTopK: params.topK,
-          }
-        : undefined,
+      hybridConfig: {
+        denseTopK: candidateTopK,
+        keywordTopK: Math.min(100, Math.max(10, candidateTopK * 2)),
+        finalTopK: candidateTopK,
+      },
     },
     searchQueries,
-    params.topK ?? 5,
+    candidateTopK,
   );
 
-  const context = prepareContext(retrieval.results, config.maxContextCharacters);
+  let results = retrieval.results;
+  let rerankDiagnostics: RerankDiagnostics | undefined;
+  if (rerankConfig.enabled) {
+    try {
+      const reranked = await deps.rerank({
+        query: queryRewrite.rewrittenQuery || searchQueries[0] || params.query,
+        chunks: retrieval.results,
+        topN: finalTopK,
+        config: rerankConfig,
+        knowledgeBaseId: params.knowledgeBaseId,
+        ...(retrieval.results[0]?.organizationId
+          ? { organizationId: retrieval.results[0].organizationId }
+          : {}),
+        ...(params.abortSignal ? { signal: params.abortSignal } : {}),
+      });
+      results = reranked.results;
+      rerankDiagnostics = reranked.diagnostics;
+    } catch {
+      results = retrieval.results.slice(0, finalTopK);
+    }
+  } else {
+    results = retrieval.results.slice(0, finalTopK);
+  }
+
+  const context = prepareContext(results, config.maxContextCharacters);
 
   if (context.sources.length === 0) {
     return {
@@ -209,6 +255,7 @@ export async function generateGroundedAnswer(
       citations: [],
       insufficientContext: true,
       queryRewrite,
+      ...(rerankDiagnostics ? { rerank: rerankDiagnostics } : {}),
     };
   }
 
@@ -245,6 +292,7 @@ export async function generateGroundedAnswer(
       citations: [],
       insufficientContext: true,
       queryRewrite,
+      ...(rerankDiagnostics ? { rerank: rerankDiagnostics } : {}),
     };
   }
 
@@ -256,5 +304,6 @@ export async function generateGroundedAnswer(
     citations,
     insufficientContext,
     queryRewrite,
+    ...(rerankDiagnostics ? { rerank: rerankDiagnostics } : {}),
   };
 }

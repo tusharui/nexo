@@ -5,8 +5,11 @@ import { hybridRetrieve } from "@/lib/retrieval/hybrid";
 import { multiQueryHybridRetrieve } from "@/lib/retrieval/multi-query";
 import { retrievalFilterInputSchema } from "@/lib/retrieval/filters/schema";
 import { directQueryRewrite, rewriteQuery } from "@/lib/query-rewriting/service";
+import { resolveRerankConfig } from "@/lib/reranking/config";
+import { rerankChunks } from "@/lib/reranking/service";
 import { apiErrorResponse, parseRequest, requireUserId } from "@/lib/http";
 import type { RetrievalQueryInput } from "@/lib/retrieval/types";
+import type { RerankConfig, RerankDiagnostics } from "@/lib/reranking/types";
 
 const historySchema = z
   .array(
@@ -25,6 +28,7 @@ const requestSchema = z.object({
   retrievalMode: z.enum(["hybrid", "dense", "keyword"]).optional(),
   history: historySchema.optional(),
   rewriteQuery: z.boolean().optional(),
+  rerank: z.boolean().optional(),
 });
 
 const paramsSchema = z.object({
@@ -50,19 +54,32 @@ export async function POST(request: Request, context: RouteContext) {
     const searchQueries =
       queryRewrite.searchQueries.length > 0 ? queryRewrite.searchQueries : [body.query];
 
+    let rerankConfig: RerankConfig;
+    try {
+      rerankConfig = resolveRerankConfig({
+        ...(body.rerank !== undefined ? { enabled: body.rerank } : {}),
+      });
+    } catch {
+      rerankConfig = resolveRerankConfig({ enabled: false });
+    }
+
+    const finalTopK = body.topK ?? 5;
+    const candidateTopK = rerankConfig.enabled
+      ? Math.max(finalTopK, rerankConfig.maxCandidates)
+      : finalTopK;
+
     const retrievalInput: RetrievalQueryInput = {
       userId,
       query: searchQueries[0]!,
       knowledgeBaseId,
       filters: { ...(body.filters ?? {}), ...(body.documentId ? { documentId: body.documentId } : {}) },
       mode: body.retrievalMode,
-      hybridConfig: body.topK
-        ? {
-            denseTopK: body.topK,
-            keywordTopK: Math.min(100, Math.max(10, body.topK * 2)),
-            finalTopK: body.topK,
-          }
-        : undefined,
+      config: { topK: candidateTopK },
+      hybridConfig: {
+        denseTopK: candidateTopK,
+        keywordTopK: Math.min(100, Math.max(10, candidateTopK * 2)),
+        finalTopK: candidateTopK,
+      },
     };
 
     const result =
@@ -73,7 +90,31 @@ export async function POST(request: Request, context: RouteContext) {
           )
         : await hybridRetrieve(retrievalInput);
 
-    return NextResponse.json({ ...result, queryRewrite });
+    let results = result.results;
+    let rerankDiagnostics: RerankDiagnostics | undefined;
+    if (rerankConfig.enabled) {
+      const reranked = await rerankChunks({
+        query: queryRewrite.rewrittenQuery || searchQueries[0] || body.query,
+        chunks: result.results,
+        topN: finalTopK,
+        config: rerankConfig,
+        knowledgeBaseId,
+        ...(result.results[0]?.organizationId
+          ? { organizationId: result.results[0].organizationId }
+          : {}),
+      });
+      results = reranked.results;
+      rerankDiagnostics = reranked.diagnostics;
+    } else {
+      results = result.results.slice(0, finalTopK);
+    }
+
+    return NextResponse.json({
+      ...result,
+      results,
+      ...(rerankDiagnostics ? { rerank: rerankDiagnostics } : {}),
+      queryRewrite,
+    });
   } catch (error) {
     return apiErrorResponse(error);
   }

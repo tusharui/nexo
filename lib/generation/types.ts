@@ -23,6 +23,7 @@ export interface GenerationResult {
   citations: GenerationCitation[];
   insufficientContext: boolean;
   queryRewrite?: import("@/lib/query-rewriting/types").QueryRewriteResult;
+  rerank?: import("@/lib/reranking/types").RerankDiagnostics;
 }
 
 export interface GenerationConfig {
