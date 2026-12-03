@@ -255,7 +255,7 @@ test("hybrid retrieval passes one resolved filter set to both methods", async ()
     {
       getAuthorizedKnowledgeBase: async () => ({ id: knowledgeBaseId, organizationId, name: "Docs" }),
       verifyDocumentsInKnowledgeBase: async (ids: string[]) => ids,
-      retrieveDense: async (denseInput) => {
+      retrieveDense: async (denseInput: Parameters<typeof retrieveRelevantChunks>[0]) => {
         seen.dense = denseInput;
         return {
           results: [makeChunk(chunkOne)],
@@ -270,7 +270,7 @@ test("hybrid retrieval passes one resolved filter set to both methods", async ()
           },
         };
       },
-      searchKeyword: async (input) => {
+      searchKeyword: async (input: Parameters<typeof searchKeywordChunks>[0]) => {
         seen.keyword = input;
         return {
           results: [makeChunk(chunkTwo)],
@@ -312,7 +312,12 @@ test("hybrid retrieval fails closed for unauthorized or invalid filters", async 
   await assert.rejects(
     () =>
       hybridRetrieve(
-        { userId: "user-1", query: "guide", knowledgeBaseId, filters: { organizationId } },
+        {
+          userId: "user-1",
+          query: "guide",
+          knowledgeBaseId,
+          filters: { organizationId } as never,
+        },
         deps as never,
       ),
     (error: unknown) => error instanceof RetrievalError && error.code === "INVALID_FILTER",
