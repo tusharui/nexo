@@ -27,6 +27,8 @@ export interface GenerationResult {
   mmr?: import("@/lib/mmr/types").MMRDiagnostics;
   context?: import("@/lib/context/types").ContextDiagnostics;
   contextTokens?: import("@/lib/context/types").ContextTokenUsage;
+  conflicts?: Array<{ summary: string; sourceIds: string[] }>;
+  grounding?: import("@/lib/grounding/types").GroundingDiagnostics;
 }
 
 export interface GenerationConfig {

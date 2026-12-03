@@ -8,17 +8,23 @@ import { mmrSelect } from "@/lib/mmr/service";
 import { GenerationError } from "@/lib/generation/errors";
 import { resolveGenerationConfig } from "@/lib/generation/config";
 import { createGeminiGenerationClient } from "@/lib/generation/client";
-import { modelResponseSchema } from "@/lib/generation/schema";
-import { buildSystemInstruction, buildUserPrompt } from "@/lib/generation/prompt";
+import {
+  buildGroundedSystemInstruction,
+  buildGroundedUserPrompt,
+} from "@/lib/grounding/prompt";
+import { groundedResponseJsonSchema, groundedResponseSchema } from "@/lib/grounding/schema";
+import { groundAnswer } from "@/lib/grounding/service";
+import { resolveGroundingConfig } from "@/lib/grounding/config";
 import { prepareGenerationContext } from "@/lib/context/service";
 import { resolveContextConfig } from "@/lib/context/config";
-import { resolveCitations } from "@/lib/generation/citations";
 import { fallbackQueryRewrite } from "@/lib/query-rewriting/service";
 import { contextualizeQuery } from "@/lib/conversation/service";
 import type { QueryRewriteConfig, QueryRewriteResult } from "@/lib/query-rewriting/types";
 import type { RerankConfig, RerankDiagnostics } from "@/lib/reranking/types";
 import type { MMRConfig, MMRDiagnostics } from "@/lib/mmr/types";
 import type { ContextConfig, ContextDiagnostics, ContextTokenUsage } from "@/lib/context/types";
+import type { GroundingConfig, GroundingDiagnostics } from "@/lib/grounding/types";
+import type { GroundedResponse } from "@/lib/grounding/schema";
 import type {
   GenerationConfig,
   GenerationResult,
@@ -47,6 +53,7 @@ export interface GenerationDeps {
   mmr: typeof mmrSelect;
   mmrConfig: Partial<MMRConfig>;
   contextConfig: Partial<ContextConfig>;
+  groundingConfig: Partial<GroundingConfig>;
   rewrite: (input: {
     query: string;
     history?: Array<{ role: "user" | "assistant"; content: string }>;
@@ -61,6 +68,7 @@ export interface GenerationDeps {
       temperature: number;
       maxOutputTokens: number;
       requestTimeoutMs: number;
+      responseJsonSchema?: unknown;
     }): Promise<string>;
     stream(params: {
       model: string;
@@ -69,6 +77,7 @@ export interface GenerationDeps {
       temperature: number;
       maxOutputTokens: number;
       requestTimeoutMs: number;
+      responseJsonSchema?: unknown;
       onToken: (text: string) => void;
     }): Promise<string>;
   };
@@ -87,6 +96,7 @@ const defaultDeps: GenerationDeps = {
   mmr: mmrSelect,
   mmrConfig: {},
   contextConfig: {},
+  groundingConfig: {},
   rewrite: (input) =>
     contextualizeQuery({
       query: input.query,
@@ -172,6 +182,8 @@ export async function generateGroundedAnswer(
     mmr?: boolean;
     mmrConfig?: Partial<MMRConfig>;
     contextConfig?: Partial<ContextConfig>;
+    grounding?: boolean;
+    groundingConfig?: Partial<GroundingConfig>;
     history?: Array<{ role: "user" | "assistant"; content: string }>;
     rewriteConfig?: Partial<QueryRewriteConfig>;
     onToken?: (text: string) => void;
@@ -215,6 +227,17 @@ export async function generateGroundedAnswer(
     });
   } catch {
     contextConfig = resolveContextConfig({ enabled: false });
+  }
+
+  let groundingConfig: GroundingConfig;
+  try {
+    groundingConfig = resolveGroundingConfig({
+      ...deps.groundingConfig,
+      ...params.groundingConfig,
+      ...(params.grounding !== undefined ? { enabled: params.grounding } : {}),
+    });
+  } catch {
+    groundingConfig = resolveGroundingConfig({ enabled: false });
   }
 
   if (
@@ -342,12 +365,14 @@ export async function generateGroundedAnswer(
 
   const generateParams = {
     model: config.model,
-    systemInstruction: buildSystemInstruction(),
-    userPrompt: buildUserPrompt({
+    systemInstruction: buildGroundedSystemInstruction(),
+    userPrompt: buildGroundedUserPrompt({
       question: params.query,
       contextText: context.contextText,
       history: context.history,
+      maxConflicts: groundingConfig.maxConflicts,
     }),
+    responseJsonSchema: groundedResponseJsonSchema,
     temperature: config.temperature,
     maxOutputTokens: config.maxOutputTokens,
     requestTimeoutMs: config.requestTimeoutMs,
@@ -364,9 +389,9 @@ export async function generateGroundedAnswer(
         throw new GenerationError("GEMINI_ERROR", "Grounded generation failed", true);
       });
 
-  let parsed: { answer: string; citations: Array<{ source_id: string; chunk_id: string; document_id: string; page_number?: number; quote?: string }>; insufficient_context: boolean };
+  let parsed: GroundedResponse;
   try {
-    parsed = modelResponseSchema.parse(JSON.parse(raw)) as typeof parsed;
+    parsed = groundedResponseSchema.parse(JSON.parse(raw));
   } catch {
     return {
       answer: ABSTENTION_ANSWER,
@@ -377,20 +402,48 @@ export async function generateGroundedAnswer(
       ...(mmrDiagnostics ? { mmr: mmrDiagnostics } : {}),
       context: contextDiagnostics,
       contextTokens,
+      grounding: {
+        enabled: groundingConfig.enabled,
+        sourceCount: context.sources.length,
+        citationCount: 0,
+        rejectedCitationCount: 0,
+        rejectedSourceIds: [],
+        conflictCount: 0,
+        rejectedConflictCount: 0,
+        confidence: "low",
+        abstained: true,
+        abstentionReason: "INVALID_RESPONSE",
+      },
     };
   }
 
-  const citations = resolveCitations(parsed.citations, context.sources);
-  const insufficientContext = parsed.insufficient_context || citations.length === 0;
+  const grounded = groundAnswer({
+    answer: parsed.answer,
+    citations: parsed.citations,
+    insufficientContext: parsed.insufficient_context,
+    conflicts: parsed.conflicts,
+    confidence: parsed.confidence,
+    sources: context.sources.map((source) => ({
+      sourceId: source.sourceId,
+      chunkId: source.chunkId,
+      documentId: source.documentId,
+      documentName: source.documentName,
+      content: source.content,
+      ...(source.pageNumber !== undefined ? { pageNumber: source.pageNumber } : {}),
+    })),
+    config: groundingConfig,
+  });
 
   return {
-    answer: insufficientContext && citations.length === 0 ? ABSTENTION_ANSWER : parsed.answer,
-    citations,
-    insufficientContext,
+    answer: grounded.answer,
+    citations: grounded.citations,
+    insufficientContext: grounded.insufficientContext,
+    conflicts: grounded.conflicts,
     queryRewrite,
     ...(rerankDiagnostics ? { rerank: rerankDiagnostics } : {}),
     ...(mmrDiagnostics ? { mmr: mmrDiagnostics } : {}),
     context: contextDiagnostics,
     contextTokens,
+    grounding: grounded.diagnostics,
   };
 }
