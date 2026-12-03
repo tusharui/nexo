@@ -30,7 +30,25 @@ export const documentCreateSchema = z.object({
   fileSize: z.number().int().nonnegative().transform((value) => BigInt(value)),
   storageKey: z.string().min(1).max(1024),
   storageUrl: z.string().max(2048).nullish(),
-  status: z.enum(["PENDING", "PROCESSING", "COMPLETED", "FAILED"]).optional(),
+  jobId: z.string().max(255).nullish(),
+  status: z
+    .enum([
+      "PENDING",
+      "UPLOADED",
+      "QUEUED",
+      "RETRYING",
+      "PROCESSING",
+      "EXTRACTED",
+      "CHUNKING",
+      "CHUNKED",
+      "EMBEDDING",
+      "EMBEDDED",
+      "INDEXING",
+      "INDEXED",
+      "COMPLETED",
+      "FAILED",
+    ])
+    .optional(),
   errorMessage: z.string().max(5000).nullish(),
   totalChunks: z.number().int().nonnegative().optional(),
 });

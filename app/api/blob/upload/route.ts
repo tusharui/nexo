@@ -29,7 +29,7 @@ export async function POST(request: Request) {
         if (document.storageKey !== pathname) {
           throw new HttpError("Storage path mismatch", 403, "FORBIDDEN");
         }
-        if (document.status !== "PENDING") {
+        if (document.status !== "PENDING" && document.status !== "UPLOADED") {
           throw new HttpError("Upload already finalized", 409, "CONFLICT");
         }
 

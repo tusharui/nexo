@@ -21,6 +21,9 @@ import {
   validateUploadFile,
   type UploadFileInput,
 } from "@/lib/documents/file-validation";
+import { buildJobId } from "@/lib/ingestion/ids";
+import { queueDocumentIngestion } from "@/lib/ingestion/outbox";
+import { getIngestionDocument } from "@/lib/ingestion/persistence";
 
 export class DocumentCleanupError extends Error {
   readonly status = 409;
@@ -85,7 +88,8 @@ export async function authorizeUpload(
       mimeType: file.mimeType,
       fileSize: file.size,
       storageKey,
-      status: "PENDING",
+      status: "UPLOADED",
+      jobId: buildJobId(documentId),
     },
   );
 
@@ -235,4 +239,20 @@ export async function attachUploadedBlob(
   if (!result.success) return;
 
   await attachBlobUrlToDocument(result.data.documentId, storageUrl, uploadedSize);
+
+  const document = await getIngestionDocument(result.data.documentId);
+  if (
+    !document ||
+    !document.storageUrl ||
+    (document.status !== "UPLOADED" && document.status !== "PENDING")
+  ) {
+    return;
+  }
+  await queueDocumentIngestion({
+    documentId: document.id,
+    organizationId: document.organizationId,
+    knowledgeBaseId: document.knowledgeBaseId,
+    userId: document.uploadedBy,
+    contentHash: document.contentHash,
+  });
 }
