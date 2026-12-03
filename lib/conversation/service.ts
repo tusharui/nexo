@@ -37,6 +37,7 @@ export async function contextualizeQuery(
     {
       ...(overrides.client ? { client: overrides.client } : {}),
       config: {
+        ...input.rewriteConfig,
         maxHistoryMessages: config.maxHistoryMessages,
         maxHistoryCharacters: config.maxHistoryCharacters,
       },

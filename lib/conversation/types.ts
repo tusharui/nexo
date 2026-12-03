@@ -1,4 +1,4 @@
-import type { QueryRewriteResult } from "@/lib/query-rewriting/types";
+import type { QueryRewriteConfig, QueryRewriteResult } from "@/lib/query-rewriting/types";
 
 export type ConversationRole = "user" | "assistant";
 
@@ -54,6 +54,7 @@ export interface ContextualizeInput {
   query: string;
   history?: ConversationTurn[];
   config?: Partial<ConversationMemoryConfig>;
+  rewriteConfig?: Partial<QueryRewriteConfig>;
   abortSignal?: AbortSignal;
 }
 

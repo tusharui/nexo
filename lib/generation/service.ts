@@ -11,7 +11,8 @@ import { createGeminiGenerationClient } from "@/lib/generation/client";
 import { modelResponseSchema } from "@/lib/generation/schema";
 import { buildSystemInstruction, buildUserPrompt, prepareContext } from "@/lib/generation/prompt";
 import { resolveCitations } from "@/lib/generation/citations";
-import { fallbackQueryRewrite, rewriteQuery } from "@/lib/query-rewriting/service";
+import { fallbackQueryRewrite } from "@/lib/query-rewriting/service";
+import { contextualizeQuery } from "@/lib/conversation/service";
 import type { QueryRewriteConfig, QueryRewriteResult } from "@/lib/query-rewriting/types";
 import type { RerankConfig, RerankDiagnostics } from "@/lib/reranking/types";
 import type { MMRConfig, MMRDiagnostics } from "@/lib/mmr/types";
@@ -81,7 +82,13 @@ const defaultDeps: GenerationDeps = {
   rerankConfig: {},
   mmr: mmrSelect,
   mmrConfig: {},
-  rewrite: (input) => rewriteQuery(input),
+  rewrite: (input) =>
+    contextualizeQuery({
+      query: input.query,
+      ...(input.history ? { history: input.history } : {}),
+      ...(input.config ? { rewriteConfig: input.config } : {}),
+      ...(input.abortSignal ? { abortSignal: input.abortSignal } : {}),
+    }),
   client: createGeminiGenerationClient(),
   config: {},
 };

@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { connection } from "next/server";
 import { prisma } from "@/lib/db";
-import { getConversationWithMessages, createMessage, createCitation } from "@/lib/db/access";
+import { createMessage, createCitation } from "@/lib/db/access";
+import { loadConversationHistory } from "@/lib/conversation/history";
 import { generateGroundedAnswer } from "@/lib/generation/service";
 import { extractAnswerDelta } from "@/lib/generation/stream";
 import { apiErrorResponse, parseRequest, requireUserId } from "@/lib/http";
@@ -44,18 +45,16 @@ export async function POST(request: Request, context: RouteContext) {
     const query = parseRequest(querySchema, params);
     organizationId = query.organizationId;
 
-    const conversation = await getConversationWithMessages(organizationId, userId, conversationId);
+    const conversation = await loadConversationHistory({
+      organizationId,
+      userId,
+      conversationId,
+    });
     if (!conversation) {
       throw new NotFoundError("Conversation not found in this organization");
     }
     knowledgeBaseId = conversation.knowledgeBaseId;
-    const history = conversation.messages
-      .filter((message) => message.content.trim().length > 0)
-      .slice(-6)
-      .map((message) => ({
-        role: message.role === "USER" ? ("user" as const) : ("assistant" as const),
-        content: message.content,
-      }));
+    const history = conversation.messages;
 
     const body = parseRequest(bodySchema, await request.json());
 
