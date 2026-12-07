@@ -37,6 +37,14 @@ interface ChatMessage {
   streaming?: boolean;
 }
 
+interface ChatDocument {
+  id: string;
+  name: string;
+  status: string;
+  totalChunks: number;
+  indexedChunks: number;
+}
+
 interface Conversation {
   id: string;
   title: string;
@@ -59,7 +67,7 @@ function renderAnswer(content: string, citations: Citation[] | undefined, onSele
           <button
             key={index}
             type="button"
-            className="mx-0.5 rounded bg-purple-100 px-1 text-xs font-medium text-purple-800 hover:bg-purple-200 dark:bg-purple-950 dark:text-purple-200"
+            className="mx-0.5 rounded bg-emerald-500/20 px-1 text-xs font-medium text-emerald-700 hover:bg-emerald-500/30 dark:text-emerald-300"
             onClick={() => onSelect(citation)}
           >
             {part}
@@ -131,6 +139,8 @@ export default function ChatInterface() {
   const [knowledgeBases, setKnowledgeBases] = useState<KnowledgeBase[]>([]);
   const [knowledgeBaseId, setKnowledgeBaseId] = useState("");
   const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [documents, setDocuments] = useState<ChatDocument[]>([]);
+  const [selectedDocumentId, setSelectedDocumentId] = useState("");
   const [conversationId, setConversationId] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
@@ -244,6 +254,28 @@ export default function ChatInterface() {
   }, [organizationId, knowledgeBaseId, loadConversations]);
 
   useEffect(() => {
+    let active = true;
+    setDocuments([]);
+    setSelectedDocumentId("");
+    if (!organizationId || !knowledgeBaseId) return;
+
+    async function load() {
+      try {
+        const result = await apiFetch<{ documents: ChatDocument[] }>(
+          `/api/documents?organizationId=${encodeURIComponent(organizationId)}&knowledgeBaseId=${encodeURIComponent(knowledgeBaseId)}`,
+        );
+        if (active) setDocuments(result.documents);
+      } catch (cause) {
+        if (active) setError(cause instanceof Error ? cause.message : "Failed to load documents");
+      }
+    }
+    void load();
+    return () => {
+      active = false;
+    };
+  }, [organizationId, knowledgeBaseId]);
+
+  useEffect(() => {
     if (autoScroll) bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, autoScroll]);
 
@@ -323,6 +355,7 @@ export default function ChatInterface() {
           body: JSON.stringify({
             content: trimmed,
             persistUserMessage,
+            ...(selectedDocumentId ? { documentId: selectedDocumentId } : {}),
           }),
           signal: controller.signal,
         },
@@ -444,16 +477,56 @@ export default function ChatInterface() {
       </div>
 
       <div className="grid flex-1 gap-4 lg:grid-cols-[220px_1fr]">
-        <aside className="flex max-h-48 flex-col gap-2 overflow-y-auto rounded-lg border border-zinc-200 p-3 dark:border-zinc-800 sm:max-h-64 lg:max-h-none">
+        <aside className="flex max-h-64 flex-col gap-3 overflow-y-auto rounded-lg border border-zinc-200 p-3 dark:border-zinc-800 sm:max-h-80 lg:max-h-none">
           <button
             type="button"
-            className="rounded-lg bg-purple-700 px-3 py-2 text-sm font-medium text-white hover:bg-purple-800 disabled:opacity-50"
+            className="rounded-lg bg-emerald-500 px-3 py-2 text-sm font-semibold text-black hover:bg-emerald-400 disabled:opacity-50"
             onClick={() => void createConversation()}
             disabled={isStreaming || !organizationId || !knowledgeBaseId}
           >
             New conversation
           </button>
-          <div className="flex-1 overflow-y-auto">
+          <div>
+            <p className="mb-1 px-2 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+              Documents
+            </p>
+            {documents.length === 0 ? (
+              <p className="px-2 py-1 text-xs text-zinc-500">No documents yet</p>
+            ) : (
+              <ul className="flex flex-col gap-1">
+                {documents.map((document) => (
+                  <li key={document.id}>
+                    <button
+                      type="button"
+                      className={`w-full rounded-lg px-2 py-1.5 text-left text-xs transition ${
+                        selectedDocumentId === document.id
+                          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                          : "hover:bg-zinc-100 dark:hover:bg-zinc-900"
+                      }`}
+                      onClick={() =>
+                        setSelectedDocumentId((current) =>
+                          current === document.id ? "" : document.id,
+                        )
+                      }
+                      disabled={isStreaming}
+                      title={document.name}
+                    >
+                      <span className="block truncate font-medium">{document.name}</span>
+                      <span className="text-[10px] text-zinc-500">
+                        {document.status === "COMPLETED"
+                          ? `${document.indexedChunks}/${document.totalChunks} chunks ready`
+                          : document.status.toLowerCase()}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <p className="mb-1 px-2 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+              Conversations
+            </p>
             {conversations.length === 0 ? (
               <p className="py-4 text-center text-xs text-zinc-500">No conversations yet.</p>
             ) : (
@@ -464,7 +537,7 @@ export default function ChatInterface() {
                       type="button"
                       className={`w-full rounded-lg px-3 py-2 text-left text-sm ${
                         conversation.id === conversationId
-                          ? "bg-purple-100 text-purple-900 dark:bg-purple-950 dark:text-purple-200"
+                          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
                           : "hover:bg-zinc-100 dark:hover:bg-zinc-900"
                       }`}
                       onClick={() => void selectConversation(conversation.id)}
@@ -502,7 +575,7 @@ export default function ChatInterface() {
                     key={message.id}
                     className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm ${
                       message.role === "USER"
-                        ? "self-end bg-purple-700 text-white"
+                        ? "self-end bg-emerald-600 text-black"
                         : "self-start bg-zinc-100 text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100"
                     }`}
                   >
@@ -525,7 +598,7 @@ export default function ChatInterface() {
                           {message.citations.map((citation, index) => (
                             <li key={`${citation.documentId}-${index}`}>
                               <a
-                                className="text-purple-700 hover:underline dark:text-purple-300"
+                                className="text-emerald-600 hover:underline dark:text-emerald-400"
                                 href={`/api/documents/${citation.documentId}/download?organizationId=${encodeURIComponent(organizationId)}`}
                                 target="_blank"
                                 rel="noreferrer"
@@ -587,6 +660,21 @@ export default function ChatInterface() {
           )}
 
           <div className="border-t border-zinc-200 p-4 dark:border-zinc-800">
+            {selectedDocumentId && (
+              <div className="mb-2 flex items-center gap-2 text-xs text-zinc-500">
+                <span>Asking about</span>
+                <span className="truncate rounded-full bg-emerald-500/15 px-2 py-0.5 font-medium text-emerald-700 dark:text-emerald-300">
+                  {documents.find((document) => document.id === selectedDocumentId)?.name ?? "Document"}
+                </span>
+                <button
+                  type="button"
+                  className="text-emerald-600 hover:underline dark:text-emerald-400"
+                  onClick={() => setSelectedDocumentId("")}
+                >
+                  Clear
+                </button>
+              </div>
+            )}
             <textarea
               aria-label="Question about your documents"
               className="w-full resize-none rounded-lg border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
@@ -614,7 +702,7 @@ export default function ChatInterface() {
               )}
               <button
                 type="button"
-                className="rounded-lg bg-purple-700 px-4 py-2 text-sm font-medium text-white hover:bg-purple-800 disabled:opacity-50"
+                className="rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-black hover:bg-emerald-400 disabled:opacity-50"
                 onClick={() => void sendMessage(input)}
                 disabled={!canSend}
               >
