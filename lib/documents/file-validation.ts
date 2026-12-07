@@ -46,7 +46,7 @@ export const SUPPORTED_FILE_EXTENSIONS = Object.keys(
 const maxSizeSchema = z.coerce.number().int().positive();
 
 export function getMaxUploadSizeBytes(): number {
-  return maxSizeSchema.parse(process.env.MAX_UPLOAD_SIZE_BYTES ?? 10485760);
+  return maxSizeSchema.parse(process.env.MAX_UPLOAD_SIZE_BYTES ?? 104857600);
 }
 
 export interface UploadFileInput {

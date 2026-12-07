@@ -524,7 +524,7 @@ export default function DocumentManager() {
         >
           <p className="font-medium">Drop documents here to upload</p>
           <p className="text-sm text-zinc-500">
-            Supported: {supported} · Max {config ? formatBytes(config.maxUploadSizeBytes) : "10 MB"} per file
+            Supported: {supported} · Max {config ? formatBytes(config.maxUploadSizeBytes) : "100 MB"} per file
           </p>
           <input
             ref={fileInputRef}

@@ -184,7 +184,7 @@ export default function Home() {
             <span>DOCX</span>
             <span>TXT</span>
             <span>MD</span>
-            <span>up to 10 MB per file</span>
+            <span>up to 100 MB per file</span>
             <span>private by default</span>
           </p>
           <div className="relative mx-auto mt-16 max-w-5xl text-left">
@@ -365,7 +365,7 @@ export default function Home() {
                 <span className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-emerald-400">
                   Supported formats
                 </span>{" "}
-                PDF DOCX TXT and Markdown Each file can be up to 10 MB Processing happens in
+                PDF DOCX TXT and Markdown Each file can be up to 100 MB Processing happens in
                 the background so you can upload several files at once
               </p>
             </div>
