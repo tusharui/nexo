@@ -407,7 +407,7 @@ export default function ChatInterface() {
   const canSend = Boolean(organizationId && knowledgeBaseId && input.trim() && !isStreaming);
 
   return (
-    <div className="flex h-[70vh] flex-col gap-4 rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
+    <div className="flex h-[calc(100dvh-11rem)] min-h-[34rem] flex-col gap-3 rounded-xl border border-zinc-200 p-3 dark:border-zinc-800 sm:h-[70vh] sm:gap-4 sm:p-4">
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="flex flex-col gap-2 text-sm">
           Organization
@@ -444,7 +444,7 @@ export default function ChatInterface() {
       </div>
 
       <div className="grid flex-1 gap-4 lg:grid-cols-[220px_1fr]">
-        <aside className="flex flex-col gap-2 rounded-lg border border-zinc-200 p-3 dark:border-zinc-800">
+        <aside className="flex max-h-48 flex-col gap-2 overflow-y-auto rounded-lg border border-zinc-200 p-3 dark:border-zinc-800 sm:max-h-64 lg:max-h-none">
           <button
             type="button"
             className="rounded-lg bg-purple-700 px-3 py-2 text-sm font-medium text-white hover:bg-purple-800 disabled:opacity-50"

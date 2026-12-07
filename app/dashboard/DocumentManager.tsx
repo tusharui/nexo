@@ -489,7 +489,7 @@ export default function DocumentManager() {
 
       <section className="rounded-xl border border-zinc-200 p-5 dark:border-zinc-800">
         <div
-          className={`flex flex-col items-center gap-3 rounded-lg border-2 border-dashed px-4 py-10 text-center transition ${
+          className={`flex flex-col items-center gap-3 rounded-lg border-2 border-dashed px-3 py-8 text-center transition sm:px-4 sm:py-10 ${
             isDragging
               ? "border-purple-500 bg-purple-50 dark:bg-purple-950/30"
               : "border-zinc-300 dark:border-zinc-700"
@@ -586,7 +586,7 @@ export default function DocumentManager() {
           </p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+            <table className="w-full min-w-[640px] text-left text-xs sm:text-sm">
               <thead className="text-zinc-500">
                 <tr>
                   <th className="pb-3">Filename</th>
@@ -633,7 +633,7 @@ export default function DocumentManager() {
                       </span>
                     </td>
                     <td className="py-3 text-right">
-                      <div className="flex justify-end gap-3">
+                      <div className="flex justify-end gap-2 sm:gap-3">
                         {document.status === "FAILED" && (
                           <button
                             type="button"

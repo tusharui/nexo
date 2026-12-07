@@ -145,7 +145,7 @@ const useCases: Array<{ icon: IconName; title: string; body: string }> = [
 export default function Home() {
   return (
     <div className="flex-1 bg-[#050806] text-zinc-100 selection:bg-emerald-500/30">
-      <section className="relative overflow-hidden border-b border-emerald-500/10 bg-[#050806] px-5 pb-20 pt-16 sm:px-8 sm:pt-24">
+      <section className="relative overflow-hidden border-b border-emerald-500/10 bg-[#050806] px-4 pb-16 pt-12 sm:px-8 sm:pb-20 sm:pt-24">
         <div className="pointer-events-none absolute inset-x-0 top-0 h-[520px] bg-[radial-gradient(60%_60%_at_50%_0%,rgba(16,185,129,0.28),transparent_70%)]" />
         <div className="pointer-events-none absolute -left-40 top-1/3 h-96 w-96 rounded-full bg-emerald-600/10 blur-[120px]" />
         <div className="pointer-events-none absolute -right-40 top-1/2 h-96 w-96 rounded-full bg-teal-500/10 blur-[120px]" />
@@ -154,31 +154,39 @@ export default function Home() {
             <Icon name="sparkles" className="h-3.5 w-3.5" />
             Your documents finally useful
           </span>
-          <h1 className="mx-auto mt-7 max-w-4xl text-4xl font-semibold leading-[1.05] tracking-[-0.04em] sm:text-5xl md:text-6xl">
+          <h1 className="mx-auto mt-7 max-w-4xl text-[2.25rem] font-semibold leading-[1.05] tracking-[-0.04em] sm:text-5xl md:text-6xl">
             <span className="block">Stop searching</span>
             <span className="block bg-linear-to-r from-emerald-300 to-emerald-500 bg-clip-text text-transparent">
               Start knowing
             </span>
           </h1>
-          <p className="mx-auto mt-6 max-w-2xl text-base leading-7 text-zinc-400 text-pretty sm:text-lg">
+          <p className="mx-auto mt-6 max-w-2xl text-sm leading-7 text-zinc-400 text-pretty sm:text-base sm:leading-8 lg:text-lg">
             Turn your documents into a private searchable knowledge base Ask anything and
             get answers grounded in your own files with citations you can verify
           </p>
           <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <Link
               href="/dashboard"
-              className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-emerald-500 px-6 text-sm font-semibold text-black shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400 sm:w-auto"
+              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-emerald-500 px-6 text-xs font-semibold sm:h-12 sm:text-sm text-black shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400 sm:w-auto"
             >
               Build your knowledge base
               <Icon name="arrow" className="h-4 w-4" />
             </Link>
             <Link
               href="/chat"
-              className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/5 px-6 text-sm font-semibold text-emerald-300 transition hover:bg-emerald-500/15 sm:w-auto"
+              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/5 px-6 text-xs font-semibold sm:h-12 sm:text-sm text-emerald-300 transition hover:bg-emerald-500/15 sm:w-auto"
             >
               Explore the chat
             </Link>
           </div>
+          <p className="mt-6 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-zinc-500">
+            <span>PDF</span>
+            <span>DOCX</span>
+            <span>TXT</span>
+            <span>MD</span>
+            <span>up to 10 MB per file</span>
+            <span>private by default</span>
+          </p>
           <div className="relative mx-auto mt-16 max-w-5xl text-left">
             <div className="absolute -inset-4 -z-10 rounded-[2rem] bg-linear-to-r from-emerald-500/20 via-emerald-400/5 to-teal-500/20 blur-3xl" />
             <div className="overflow-hidden rounded-2xl border border-emerald-500/20 bg-[#0a0f0c] shadow-2xl shadow-black/60">
@@ -190,7 +198,7 @@ export default function Home() {
                   nexo chat
                 </span>
               </div>
-              <div className="grid min-h-[360px] md:grid-cols-[210px_1fr]">
+              <div className="grid min-h-[320px] md:min-h-[360px] md:grid-cols-[210px_1fr]">
                 <aside className="hidden flex-col gap-4 border-r border-white/10 p-4 md:flex">
                   <Brand />
                   <div className="rounded-lg bg-emerald-500 px-3 py-2 text-center text-xs font-semibold text-black">
@@ -218,7 +226,7 @@ export default function Home() {
                     </div>
                   </div>
                 </aside>
-                <div className="flex flex-col p-4 sm:p-6">
+                <div className="flex flex-col p-3 sm:p-6">
                   <div className="flex items-center justify-between border-b border-white/10 pb-3">
                     <p className="text-sm font-semibold">Remote work policy</p>
                     <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
@@ -260,7 +268,7 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="border-b border-emerald-500/10 bg-[#070a08] px-5 py-10 sm:px-8">
+      <section className="border-b border-emerald-500/10 bg-[#070a08] px-4 py-10 sm:px-8">
         <div className="mx-auto grid max-w-6xl gap-6 text-center sm:grid-cols-3">
           {[
             { icon: "quote" as const, title: "Grounded in your files", body: "No invented facts every answer points to a source" },
@@ -276,7 +284,7 @@ export default function Home() {
         </div>
       </section>
 
-      <section id="features" className="relative scroll-mt-20 overflow-hidden px-5 py-20 sm:px-8 sm:py-24">
+      <section id="features" className="relative scroll-mt-20 overflow-hidden px-4 py-14 sm:px-8 sm:py-24">
         <div className="pointer-events-none absolute -right-52 top-10 h-96 w-96 rounded-full bg-emerald-600/10 blur-[130px]" />
         <div className="relative mx-auto max-w-6xl">
           <div className="max-w-2xl">
@@ -296,7 +304,7 @@ export default function Home() {
             {features.map((feature, index) => (
               <div
                 key={feature.title}
-                className="relative rounded-2xl border border-emerald-500/15 bg-emerald-500/[0.03] p-6 transition hover:-translate-y-0.5 hover:border-emerald-500/40 hover:bg-emerald-500/[0.06]"
+                className="relative rounded-2xl border border-emerald-500/15 bg-emerald-500/[0.03] p-5 transition hover:-translate-y-0.5 hover:border-emerald-500/40 hover:bg-emerald-500/[0.06] sm:p-6"
               >
                 <span className="absolute right-5 top-5 font-mono text-[10px] tracking-[0.15em] text-emerald-500/50">
                   {String(index + 1).padStart(2, "0")}
@@ -318,7 +326,7 @@ export default function Home() {
 
       <section
         id="how-it-works"
-        className="scroll-mt-20 border-y border-emerald-500/10 bg-[#080a09] px-5 py-20 sm:px-8 sm:py-24"
+        className="scroll-mt-20 border-y border-emerald-500/10 bg-[#080a09] px-4 py-14 sm:px-8 sm:py-24"
       >
         <div className="mx-auto max-w-6xl">
           <div className="max-w-2xl">
@@ -336,7 +344,7 @@ export default function Home() {
             {steps.map((step) => (
               <div
                 key={step.number}
-                className="relative rounded-2xl border border-emerald-500/15 bg-[#0a0f0c] p-6"
+                className="relative rounded-2xl border border-emerald-500/15 bg-[#0a0f0c] p-5 sm:p-6"
               >
                 <span className="font-mono text-[11px] font-medium tracking-[0.2em] text-emerald-400">
                   {step.number}
@@ -371,7 +379,7 @@ export default function Home() {
         </div>
       </section>
 
-      <section id="use-cases" className="relative scroll-mt-20 overflow-hidden px-5 py-20 sm:px-8 sm:py-24">
+      <section id="use-cases" className="relative scroll-mt-20 overflow-hidden px-4 py-14 sm:px-8 sm:py-24">
         <div className="pointer-events-none absolute -left-52 top-20 h-96 w-96 rounded-full bg-emerald-600/10 blur-[130px]" />
         <div className="relative mx-auto max-w-6xl">
           <div className="max-w-2xl">
@@ -386,7 +394,7 @@ export default function Home() {
             {useCases.map((useCase) => (
               <div
                 key={useCase.title}
-                className="flex gap-4 rounded-2xl border border-emerald-500/15 bg-white/[0.02] p-6"
+                className="flex gap-4 rounded-2xl border border-emerald-500/15 bg-white/[0.02] p-5 sm:p-6"
               >
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-400">
                   <Icon name={useCase.icon} />
@@ -405,7 +413,7 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="px-5 py-20 sm:px-8 sm:py-24">
+      <section className="px-4 py-14 sm:px-8 sm:py-24">
         <div className="relative mx-auto max-w-6xl overflow-hidden rounded-3xl bg-linear-to-br from-emerald-400 via-emerald-500 to-teal-600 px-6 py-14 text-center text-black sm:px-12">
           <div className="absolute -right-16 -top-16 h-56 w-56 rounded-full bg-white/20 blur-2xl" />
           <div className="absolute -bottom-24 -left-10 h-64 w-64 rounded-full bg-emerald-900/20 blur-3xl" />
@@ -421,14 +429,14 @@ export default function Home() {
             <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
               <Link
                 href="/dashboard"
-                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-black px-6 text-sm font-semibold text-emerald-300 transition hover:bg-emerald-950 sm:w-auto"
+                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-full bg-black px-6 text-xs font-semibold text-emerald-300 sm:h-11 sm:text-sm transition hover:bg-emerald-950 sm:w-auto"
               >
                 Start with your documents
                 <Icon name="arrow" className="h-4 w-4" />
               </Link>
               <Link
                 href="/chat"
-                className="inline-flex h-11 w-full items-center justify-center rounded-full border border-black/30 px-6 text-sm font-semibold text-black transition hover:bg-black/10 sm:w-auto"
+                className="inline-flex h-10 w-full items-center justify-center rounded-full border border-black/30 px-6 text-xs font-semibold text-black sm:h-11 sm:text-sm transition hover:bg-black/10 sm:w-auto"
               >
                 Open the chat
               </Link>

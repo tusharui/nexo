@@ -450,6 +450,25 @@ export async function listUserOrganizations(userId: string) {
   });
 }
 
+export async function ensurePersonalWorkspace(userId: string) {
+  const existing = await listUserOrganizations(userId);
+  if (existing.length > 0) return existing;
+
+  const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
+  const organization = await prisma.organization.create({
+    data: {
+      name: "My Workspace",
+      slug: `workspace-${suffix}`,
+      memberships: { create: { userId, role: "OWNER" } },
+      knowledgeBases: { create: { name: "My Documents" } },
+    },
+  });
+
+  return [
+    { id: organization.id, name: organization.name, slug: organization.slug },
+  ];
+}
+
 export async function deleteDocumentForMember(
   organizationId: string,
   userId: string,
