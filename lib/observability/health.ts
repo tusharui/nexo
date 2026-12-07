@@ -27,7 +27,9 @@ const defaultProbes: HealthDependencyProbes = {
   },
   storage: () => Boolean(process.env.BLOB_READ_WRITE_TOKEN),
   generation: () => Boolean(process.env.GEMINI_API_KEY),
-  jobs: () => Boolean(process.env.INNGEST_EVENT_KEY || process.env.NODE_ENV !== "production"),
+  jobs: () =>
+    process.env.NODE_ENV !== "production" ||
+    Boolean(process.env.INNGEST_EVENT_KEY && process.env.INNGEST_SIGNING_KEY),
 };
 
 export async function checkHealth(

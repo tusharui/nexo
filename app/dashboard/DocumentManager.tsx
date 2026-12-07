@@ -344,16 +344,25 @@ export default function DocumentManager() {
               : item,
           ),
         );
-        await apiFetch("/api/documents/ingest", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            organizationId,
-            documentId: authorization.documentId,
-          }),
-        }).catch(() => undefined);
+        let queued = true;
+        try {
+          await apiFetch("/api/documents/ingest", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              organizationId,
+              documentId: authorization.documentId,
+            }),
+          });
+        } catch {
+          queued = false;
+        }
         await refreshDocuments(organizationId, knowledgeBaseId);
-        setNotice(`${file.name} uploaded and queued for processing.`);
+        setNotice(
+          queued
+            ? `${file.name} uploaded and queued for processing.`
+            : `${file.name} uploaded but not queued. Use Retry to try again.`,
+        );
       } catch (cause) {
         setUploads((current) =>
           current.map((item) =>
@@ -634,10 +643,13 @@ export default function DocumentManager() {
                     </td>
                     <td className="py-3 text-right">
                       <div className="flex justify-end gap-2 sm:gap-3">
-                        {document.status === "FAILED" && (
+                        {(document.status === "FAILED" ||
+                          document.status === "UPLOADED" ||
+                          document.status === "PENDING" ||
+                          document.status === "QUEUED") && (
                           <button
                             type="button"
-                            className="text-purple-700 hover:underline dark:text-purple-300 disabled:opacity-50"
+                            className="text-emerald-600 hover:underline dark:text-emerald-400 disabled:opacity-50"
                             onClick={() => void retryDocument(document.id)}
                             disabled={retryingId === document.id}
                           >
@@ -645,7 +657,7 @@ export default function DocumentManager() {
                           </button>
                         )}
                         <a
-                          className="text-purple-700 hover:underline dark:text-purple-300"
+                          className="text-emerald-600 hover:underline dark:text-emerald-400"
                           href={`/api/documents/${document.id}/download?organizationId=${encodeURIComponent(organizationId)}`}
                         >
                           Download
