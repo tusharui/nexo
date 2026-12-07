@@ -20,6 +20,23 @@ import type {
   EmbeddingTarget,
 } from "@/lib/embeddings/types";
 
+async function mapWithConcurrency<T, R>(
+  items: T[],
+  limit: number,
+  worker: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let cursor = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (cursor < items.length) {
+      const index = cursor++;
+      results[index] = await worker(items[index]!);
+    }
+  });
+  await Promise.all(workers);
+  return results;
+}
+
 export type EmbeddingOutcome =
   | { outcome: "embedded"; documentId: string; embeddings: ChunkEmbeddingResult[] }
   | { outcome: "skipped"; documentId: string; reason: "already_done" | "in_progress" | "not_found" | "not_ready" }
@@ -161,7 +178,7 @@ export async function embedDocumentChunks(
       batches.push(needs.slice(index, index + config.batchSize));
     }
 
-    for (const batch of batches) {
+    await mapWithConcurrency(batches, config.concurrency, async (batch) => {
       const texts = batch.map((chunk) => chunk.content);
       const results = await deps.client.embedTexts({
         texts,
@@ -212,7 +229,7 @@ export async function embedDocumentChunks(
           });
         }
       }
-    }
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message.slice(0, 300) : "Embedding generation failed";
     await deps.failDocument(documentId, message).catch(() => undefined);

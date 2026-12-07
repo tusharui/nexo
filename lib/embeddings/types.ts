@@ -4,6 +4,7 @@ export interface EmbeddingConfig {
   model: string;
   dimensions: number;
   batchSize: number;
+  concurrency: number;
   maxRetries: number;
   retryDelayMs: number;
 }

@@ -245,7 +245,7 @@ export default function DocumentManager() {
     const timer = setInterval(() => {
       if (document.visibilityState !== "visible") return;
       void refreshDocuments(organizationId, knowledgeBaseId).catch(() => undefined);
-    }, 5000);
+    }, 1500);
     return () => clearInterval(timer);
   }, [hasActiveDocuments, organizationId, knowledgeBaseId, refreshDocuments]);
 
