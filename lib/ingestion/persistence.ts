@@ -166,15 +166,46 @@ export async function setContentHash(
   attemptCount: number,
   contentHash: string,
 ): Promise<boolean> {
-  const result = await prisma.document.updateMany({
+  const document = await prisma.document.findUnique({
+    where: { id: documentId },
+    select: { knowledgeBaseId: true, uploadedBy: true },
+  });
+  if (!document) return false;
+
+  // The dedupe key covers (knowledgeBaseId, uploadedBy, contentHash). If the
+  // same file was already uploaded, keep this copy's hash unset so multiple
+  // documents with identical content can still be processed independently.
+  const duplicate = await prisma.document.findFirst({
     where: {
-      id: documentId,
-      attemptCount,
+      knowledgeBaseId: document.knowledgeBaseId,
+      uploadedBy: document.uploadedBy,
+      contentHash,
+      id: { not: documentId },
       status: { notIn: ["DELETING", "DELETED"] },
     },
-    data: { contentHash },
+    select: { id: true },
   });
-  return result.count > 0;
+  if (duplicate) return true;
+
+  try {
+    const result = await prisma.document.updateMany({
+      where: {
+        id: documentId,
+        attemptCount,
+        status: { notIn: ["DELETING", "DELETED"] },
+      },
+      data: { contentHash },
+    });
+    return result.count > 0;
+  } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2002"
+    ) {
+      return true;
+    }
+    throw error;
+  }
 }
 
 export async function findDuplicateDocument(params: {

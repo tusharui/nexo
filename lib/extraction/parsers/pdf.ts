@@ -11,7 +11,7 @@ import type {
   ExtractionSection,
 } from "@/lib/extraction/types";
 
-const MAX_PDF_PAGES = 500;
+const MAX_PDF_PAGES = Number.parseInt(process.env.NEXO_MAX_PDF_PAGES ?? "2000", 10) || 2000;
 const MAX_IMAGE_SIZE = 16_777_216;
 
 export const pdfParser: DocumentParser = {
