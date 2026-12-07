@@ -44,6 +44,12 @@ export default function RootLayout({
               <Link href="/#how-it-works" className="rounded-full px-3 py-1.5 transition hover:bg-emerald-500/10 hover:text-emerald-300">
                 How it works
               </Link>
+              <Link href="/dashboard" className="rounded-full px-3 py-1.5 transition hover:bg-emerald-500/10 hover:text-emerald-300">
+                Documents
+              </Link>
+              <Link href="/dashboard?tab=chat" className="rounded-full px-3 py-1.5 transition hover:bg-emerald-500/10 hover:text-emerald-300">
+                Chat
+              </Link>
             </nav>
             <div className="flex items-center gap-1 sm:gap-2">
               <Suspense>

@@ -173,7 +173,7 @@ export default function Home() {
               <Icon name="arrow" className="h-4 w-4" />
             </Link>
             <Link
-              href="/chat"
+              href="/dashboard?tab=chat"
               className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/5 px-6 text-xs font-semibold sm:h-12 sm:text-sm text-emerald-300 transition hover:bg-emerald-500/15 sm:w-auto"
             >
               Explore the chat
@@ -435,7 +435,7 @@ export default function Home() {
                 <Icon name="arrow" className="h-4 w-4" />
               </Link>
               <Link
-                href="/chat"
+                href="/dashboard?tab=chat"
                 className="inline-flex h-10 w-full items-center justify-center rounded-full border border-black/30 px-6 text-xs font-semibold text-black sm:h-11 sm:text-sm transition hover:bg-black/10 sm:w-auto"
               >
                 Open the chat
@@ -457,7 +457,7 @@ export default function Home() {
             <Link href="/#features" className="hover:text-emerald-300">Features</Link>
             <Link href="/#how-it-works" className="hover:text-emerald-300">How it works</Link>
             <Link href="/dashboard" className="hover:text-emerald-300">Documents</Link>
-            <Link href="/chat" className="hover:text-emerald-300">Chat</Link>
+            <Link href="/dashboard?tab=chat" className="hover:text-emerald-300">Chat</Link>
             <Link href="/api/health" className="hover:text-emerald-300">Status</Link>
           </nav>
         </div>
