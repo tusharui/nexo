@@ -28,6 +28,7 @@ export async function reconcileDocumentVectors(
   );
   if (status.extra.length > 0) {
     await purgeDocumentVectors(document.id, document.organizationId);
+    return inspectDocumentVectors(document.id, document.organizationId, chunkIds);
   }
   return status;
 }

@@ -293,11 +293,31 @@ export async function processDocumentIngestion(
     }
 
     const chunkIds = await deps.getChunkIds(documentId);
-    const verified = await deps.verifyVectors(final, chunkIds);
+    let verified = await deps.verifyVectors(final, chunkIds);
     if (!verified) {
-      // The indexing stage already verifies the upsert. Qdrant reads can be
-      // eventually consistent, so a mismatch here must not strand the document
-      // in an endless retry loop. Log it and finish the ingestion instead.
+      // A previous attempt may have purged vectors while re-chunking. Clear any
+      // stale points and rebuild the index for the current chunks before giving up.
+      deps.log({
+        event: "ingestion.vector_reindex",
+        ...fields,
+        chunkCount: chunks,
+        vectorCount: vectors,
+      });
+      try {
+        await deps.cleanupVectors(documentId, document.organizationId);
+        await deps.stages.index(documentId);
+        verified = await deps.verifyVectors(final, await deps.getChunkIds(documentId));
+      } catch (error) {
+        deps.log({
+          event: "ingestion.vector_reindex_failed",
+          ...fields,
+          reason: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+    if (!verified) {
+      // Qdrant reads can be eventually consistent. Do not strand the document
+      // in an endless retry loop when the indexing stage already succeeded.
       deps.log({
         event: "ingestion.vector_verification_warning",
         ...fields,
