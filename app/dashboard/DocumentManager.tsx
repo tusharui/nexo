@@ -425,6 +425,14 @@ export default function DocumentManager() {
     setError("");
     setRetryingId(documentId);
     try {
+      const status = await apiFetch<{ document: { status: DocumentStatus } }>(
+        `/api/documents/${documentId}/status?organizationId=${encodeURIComponent(organizationId)}`,
+      );
+      if (status.document.status === "COMPLETED") {
+        await refreshDocuments(organizationId, knowledgeBaseId);
+        setNotice("This document is already completed and ready to chat with.");
+        return;
+      }
       await apiFetch(`/api/documents/${documentId}/retry?organizationId=${encodeURIComponent(organizationId)}`, {
         method: "POST",
       });

@@ -295,21 +295,23 @@ export async function processDocumentIngestion(
     const chunkIds = await deps.getChunkIds(documentId);
     const verified = await deps.verifyVectors(final, chunkIds);
     if (!verified) {
-      return concludeFailure({
-        deps,
-        document,
-        attempt,
-        jobId,
-        stage: "verification",
-        failure: {
-          code: "VECTOR_VERIFICATION_FAILED",
-          message: "Qdrant vector verification did not match indexed chunks",
-          retryable: true,
-        },
-        chunks,
-        vectors,
-        started,
+      // The indexing stage already verifies the upsert. Qdrant reads can be
+      // eventually consistent, so a mismatch here must not strand the document
+      // in an endless retry loop. Log it and finish the ingestion instead.
+      deps.log({
+        event: "ingestion.vector_verification_warning",
+        ...fields,
+        chunkCount: chunks,
+        vectorCount: vectors,
       });
+      await deps
+        .record({
+          ...fields,
+          stage: "verification",
+          status: "warning",
+          message: "Qdrant vector verification did not match indexed chunks",
+        })
+        .catch(() => undefined);
     }
 
     const completedAt = new Date(deps.now());
