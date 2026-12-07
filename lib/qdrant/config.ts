@@ -6,7 +6,7 @@ import type { QdrantConfig } from "@/lib/qdrant/types";
 export const qdrantConfigSchema = z.object({
   url: z.string().url(),
   apiKey: z.string().min(1),
-  collectionName: z.string().min(1).max(100).default("recallix_chunks"),
+  collectionName: z.string().min(1).max(100).default("nexo_chunks"),
   vectorSize: z.number().int().positive(),
   batchSize: z.number().int().positive().max(1000).default(100),
   maxRetries: z.number().int().nonnegative().max(10).default(3),
@@ -26,7 +26,7 @@ export function resolveQdrantConfig(overrides: Partial<QdrantConfig> = {}): Qdra
   return qdrantConfigSchema.parse({
     url,
     apiKey,
-    collectionName: process.env.QDRANT_COLLECTION_NAME ?? "recallix_chunks",
+    collectionName: process.env.QDRANT_COLLECTION_NAME ?? "nexo_chunks",
     vectorSize: embeddingConfig.dimensions,
     batchSize: 100,
     maxRetries: 3,

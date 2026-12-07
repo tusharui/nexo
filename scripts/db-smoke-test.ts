@@ -119,7 +119,7 @@ async function main() {
     const chunk = await createDocumentChunk(orgA.id, owner, {
       documentId: document.id,
       chunkIndex: 0,
-      content: "Recallix stores chunk text in Neon.",
+      content: "Nexo stores chunk text in Neon.",
       tokenCount: 8,
       pageNumber: 1,
       metadata: { section: "intro", tags: ["rag", "neon"] },
@@ -153,7 +153,7 @@ async function main() {
     const userMessage = await createMessage(orgA.id, owner, {
       conversationId: conversation.id,
       role: "USER",
-      content: "What is Recallix?",
+      content: "What is Nexo?",
     });
     const assistantMessage = await createMessage(orgA.id, owner, {
       conversationId: conversation.id,
@@ -168,7 +168,7 @@ async function main() {
       documentId: document.id,
       chunkId: chunk.id,
       pageNumber: 1,
-      quotedText: "Recallix stores chunk text in Neon.",
+      quotedText: "Nexo stores chunk text in Neon.",
     });
     assert.equal(citation.chunkId, chunk.id);
     console.log("PASS citation creation");

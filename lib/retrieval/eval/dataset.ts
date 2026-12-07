@@ -28,7 +28,7 @@ export const evaluationDataset: EvalCase[] = [
     markers: ["Reciprocal Rank Fusion"],
   },
   {
-    query: "Which embedding model does Recallix use for chunks?",
+    query: "Which embedding model does Nexo use for chunks?",
     intent: "product",
     markers: ["gemini-embedding-001"],
   },
@@ -40,7 +40,7 @@ export const evaluationDataset: EvalCase[] = [
   {
     query: "What is the name of the Qdrant collection?",
     intent: "product",
-    markers: ["recallix_chunks"],
+    markers: ["nexo_chunks"],
   },
   {
     query: "Where are source citations persisted?",

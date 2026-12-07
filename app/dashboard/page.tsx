@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import DocumentManager from "./DocumentManager";
 
 export const metadata: Metadata = {
-  title: "Documents | Recallix",
+  title: "Documents | Nexo",
   description: "Upload and manage knowledge base documents",
 };
 

@@ -11,7 +11,7 @@ test(
   async () => {
     const client = createGeminiEmbeddingClient();
     const results = await embedTexts({
-      texts: ["Recallix stores document chunks for retrieval."],
+      texts: ["Nexo stores document chunks for retrieval."],
       taskType: "RETRIEVAL_DOCUMENT",
       config: { dimensions: 768 },
       embedContent: (request) => client.models.embedContent(request),
