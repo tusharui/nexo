@@ -9,6 +9,7 @@ export type GenerationErrorCode =
   | "RATE_LIMITED"
   | "TIMEOUT"
   | "GEMINI_ERROR"
+  | "GROQ_ERROR"
   | "INTERNAL_ERROR";
 
 export class GenerationError extends Error {

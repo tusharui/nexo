@@ -43,7 +43,7 @@ export const defaultQueryRewriteConfig: QueryRewriteConfig = {
   model:
     process.env.GEMINI_QUERY_REWRITE_MODEL ??
     process.env.GEMINI_GENERATION_MODEL ??
-    "gemini-4-hydrogen",
+    "gemini-2.5-flash",
   temperature: 0,
   maxOutputTokens: envInt("NEXO_QUERY_REWRITE_MAX_OUTPUT_TOKENS", 512, 64, 2048),
   requestTimeoutMs: envInt("NEXO_QUERY_REWRITE_TIMEOUT_MS", 8000, 500, 60_000),

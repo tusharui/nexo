@@ -26,7 +26,8 @@ const defaultProbes: HealthDependencyProbes = {
     await getQdrantClient().getCollection(config.collectionName);
   },
   storage: () => Boolean(process.env.BLOB_READ_WRITE_TOKEN),
-  generation: () => Boolean(process.env.GEMINI_API_KEY),
+  generation: () =>
+    Boolean(process.env.GEMINI_API_KEY?.trim() || process.env.GROQ_API_KEY?.trim()),
   jobs: () =>
     process.env.NODE_ENV !== "production" ||
     Boolean(process.env.INNGEST_EVENT_KEY && process.env.INNGEST_SIGNING_KEY),
