@@ -452,8 +452,8 @@ export default function DocumentManager() {
   const supported = config?.supportedExtensions.join(", ") ?? ".pdf, .docx, .txt, .md";
 
   return (
-    <div className="flex flex-col gap-8">
-      <div className="grid gap-4 rounded-xl border border-zinc-200 p-5 dark:border-zinc-800 sm:grid-cols-2">
+    <div className="flex flex-col">
+      <div className="grid gap-4 border-b border-zinc-200 pb-6 dark:border-white/10 sm:grid-cols-2">
         <label className="flex flex-col gap-2 text-sm">
           Organization
           <select
@@ -504,7 +504,10 @@ export default function DocumentManager() {
         </div>
       </div>
 
-      <section className="rounded-xl border border-zinc-200 p-5 dark:border-zinc-800">
+      <section className="border-b border-zinc-200 py-6 dark:border-white/10">
+        <h2 className="mb-4 text-xs font-semibold uppercase tracking-[0.2em] text-zinc-500">
+          Upload files
+        </h2>
         <div
           className={`flex flex-col items-center gap-3 rounded-lg border-2 border-dashed px-3 py-8 text-center transition sm:px-4 sm:py-10 ${
             isDragging
@@ -550,7 +553,7 @@ export default function DocumentManager() {
         {uploads.length > 0 && (
           <ul className="mt-4 flex flex-col gap-2">
             {uploads.map((uploadItem) => (
-              <li key={uploadItem.id} className="rounded-lg border border-zinc-200 p-3 text-sm dark:border-zinc-800">
+              <li key={uploadItem.id} className="rounded-lg bg-zinc-50 p-3 text-sm dark:bg-white/5">
                 <div className="flex justify-between gap-3">
                   <span className="truncate">{uploadItem.name}</span>
                   <span className="shrink-0 text-zinc-500">
@@ -577,7 +580,7 @@ export default function DocumentManager() {
         )}
       </section>
 
-      <section className="rounded-xl border border-zinc-200 p-5 dark:border-zinc-800">
+      <section className="py-6">
         <div className="mb-4 flex items-center justify-between gap-3">
           <h2 className="text-lg font-semibold">Documents</h2>
           <button

@@ -37,6 +37,13 @@ interface ChatMessage {
   streaming?: boolean;
 }
 
+const STARTER_PROMPTS = [
+  "Summarize the main points of this document",
+  "What are the key takeaways",
+  "List the important terms and definitions",
+  "What can I ask about this document",
+];
+
 interface ChatDocument {
   id: string;
   name: string;
@@ -438,10 +445,11 @@ export default function ChatInterface() {
   }
 
   const canSend = Boolean(organizationId && knowledgeBaseId && input.trim() && !isStreaming);
+  const selectedDocument = documents.find((document) => document.id === selectedDocumentId);
 
   return (
-    <div className="flex h-[calc(100dvh-11rem)] min-h-[34rem] flex-col gap-3 rounded-xl border border-zinc-200 p-3 dark:border-zinc-800 sm:h-[70vh] sm:gap-4 sm:p-4">
-      <div className="grid gap-3 sm:grid-cols-2">
+    <div className="flex h-full min-h-0 flex-col gap-3 sm:gap-4">
+      <div className="grid shrink-0 gap-3 sm:grid-cols-2">
         <label className="flex flex-col gap-2 text-sm">
           Organization
           <select
@@ -476,8 +484,8 @@ export default function ChatInterface() {
         </label>
       </div>
 
-      <div className="grid flex-1 gap-4 lg:grid-cols-[220px_1fr]">
-        <aside className="flex max-h-64 flex-col gap-3 overflow-y-auto rounded-lg border border-zinc-200 p-3 dark:border-zinc-800 sm:max-h-80 lg:max-h-none">
+      <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[220px_1fr]">
+        <aside className="flex max-h-64 flex-col gap-3 overflow-y-auto border-b border-zinc-200 pb-4 dark:border-white/10 sm:max-h-80 lg:max-h-none lg:border-b-0 lg:border-r lg:pb-0 lg:pr-4">
           <button
             type="button"
             className="rounded-lg bg-emerald-500 px-3 py-2 text-sm font-semibold text-black hover:bg-emerald-400 disabled:opacity-50"
@@ -500,7 +508,7 @@ export default function ChatInterface() {
                       type="button"
                       className={`w-full rounded-lg px-2 py-1.5 text-left text-xs transition ${
                         selectedDocumentId === document.id
-                          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                          ? "border-l-2 border-emerald-500 pl-1.5 text-emerald-700 dark:text-emerald-300"
                           : "hover:bg-zinc-100 dark:hover:bg-zinc-900"
                       }`}
                       onClick={() =>
@@ -537,7 +545,7 @@ export default function ChatInterface() {
                       type="button"
                       className={`w-full rounded-lg px-3 py-2 text-left text-sm ${
                         conversation.id === conversationId
-                          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                          ? "border-l-2 border-emerald-500 pl-1.5 text-emerald-700 dark:text-emerald-300"
                           : "hover:bg-zinc-100 dark:hover:bg-zinc-900"
                       }`}
                       onClick={() => void selectConversation(conversation.id)}
@@ -552,10 +560,29 @@ export default function ChatInterface() {
           </div>
         </aside>
 
-        <section className="flex flex-col rounded-lg border border-zinc-200 dark:border-zinc-800">
+        <section className="flex min-h-0 min-w-0 flex-col">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-zinc-200 px-1 pb-3 dark:border-white/10">
+            <div>
+              <h2 className="text-sm font-semibold">Conversation</h2>
+              <p className="text-xs text-zinc-500">
+                {selectedDocument
+                  ? `Asking about ${selectedDocument.name}`
+                  : "Searching all documents in this knowledge base"}
+              </p>
+            </div>
+            {selectedDocument && (
+              <button
+                type="button"
+                className="text-xs font-medium text-emerald-600 hover:underline dark:text-emerald-400"
+                onClick={() => setSelectedDocumentId("")}
+              >
+                Clear document
+              </button>
+            )}
+          </div>
           <div
             ref={scrollRef}
-            className="flex-1 overflow-y-auto p-4"
+            className="min-h-0 flex-1 overflow-y-auto p-4"
             onScroll={() => {
               const element = scrollRef.current;
               if (!element) return;
@@ -565,18 +592,36 @@ export default function ChatInterface() {
             }}
           >
             {messages.length === 0 ? (
-              <p className="py-12 text-center text-sm text-zinc-500">
-                Start a conversation by asking a question.
-              </p>
+              <div className="mx-auto flex max-w-xl flex-col items-center py-12 text-center">
+                <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+                  Ask anything about your documents
+                </p>
+                <p className="mt-1 text-xs text-zinc-500">
+                  Answers are grounded in your files and include citations
+                </p>
+                <div className="mt-6 flex flex-wrap justify-center gap-2">
+                  {STARTER_PROMPTS.map((prompt) => (
+                    <button
+                      key={prompt}
+                      type="button"
+                      onClick={() => setInput(prompt)}
+                      disabled={!organizationId || !knowledgeBaseId || isStreaming}
+                      className="rounded-full border border-emerald-500/25 px-3 py-1.5 text-xs text-emerald-700 transition hover:bg-emerald-500/10 disabled:opacity-50 dark:text-emerald-300"
+                    >
+                      {prompt}
+                    </button>
+                  ))}
+                </div>
+              </div>
             ) : (
               <div className="flex flex-col gap-4">
                 {messages.map((message) => (
                   <div
                     key={message.id}
-                    className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm ${
+                    className={`max-w-[85%] text-sm ${
                       message.role === "USER"
-                        ? "self-end bg-emerald-600 text-black"
-                        : "self-start bg-zinc-100 text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100"
+                        ? "self-end rounded-xl bg-emerald-500/10 px-4 py-2.5 text-emerald-900 dark:text-emerald-200"
+                        : "self-start border-l-2 border-emerald-500 pl-4 text-zinc-800 dark:text-zinc-200"
                     }`}
                   >
                     <p className="whitespace-pre-wrap">
@@ -659,7 +704,7 @@ export default function ChatInterface() {
             </div>
           )}
 
-          <div className="border-t border-zinc-200 p-4 dark:border-zinc-800">
+          <div className="shrink-0 border-t border-zinc-200 px-1 pt-4 dark:border-white/10">
             {selectedDocumentId && (
               <div className="mb-2 flex items-center gap-2 text-xs text-zinc-500">
                 <span>Asking about</span>
@@ -677,7 +722,7 @@ export default function ChatInterface() {
             )}
             <textarea
               aria-label="Question about your documents"
-              className="w-full resize-none rounded-lg border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
+              className="w-full resize-none border-b border-zinc-200 bg-transparent pb-3 text-sm outline-none placeholder:text-zinc-400 dark:border-white/10"
               rows={3}
               placeholder="Ask a question about your documents…"
               value={input}
