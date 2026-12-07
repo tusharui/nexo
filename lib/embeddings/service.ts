@@ -242,7 +242,13 @@ export async function embedDocumentChunks(
   }
 
   if (failedChunkIds.length > 0) {
-    await deps.failDocument(documentId, `Embedding failed for ${failedChunkIds.length} chunk(s)`).catch(() => undefined);
+    const quotaExceeded = embeddings.some(
+      (entry) => entry.status === "FAILED" && /quota|429|rate limit/i.test(entry.error ?? ""),
+    );
+    const message = quotaExceeded
+      ? "Gemini embedding quota exceeded - enable billing or retry later"
+      : `Embedding failed for ${failedChunkIds.length} chunk(s)`;
+    await deps.failDocument(documentId, message).catch(() => undefined);
     logEmbedding("failed", {
       documentId,
       code: "BATCH_FAILED",
@@ -254,7 +260,7 @@ export async function embedDocumentChunks(
       documentId,
       error: {
         code: "BATCH_FAILED",
-        message: `Embedding failed for ${failedChunkIds.length} chunk(s)`,
+        message,
       },
       failedChunkIds,
     };

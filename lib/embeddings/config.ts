@@ -10,7 +10,7 @@ export const embeddingConfigSchema = z.object({
     .int()
     .positive()
     .max(16)
-    .default(Number.parseInt(process.env.NEXO_EMBEDDING_CONCURRENCY ?? "4", 10) || 4),
+    .default(Number.parseInt(process.env.NEXO_EMBEDDING_CONCURRENCY ?? "1", 10) || 1),
   maxRetries: z.number().int().nonnegative().max(10).default(3),
   retryDelayMs: z.number().int().positive().max(60_000).default(1000),
 });
@@ -19,7 +19,7 @@ export const defaultEmbeddingConfig: EmbeddingConfig = {
   model: "gemini-embedding-001",
   dimensions: 768,
   batchSize: 100,
-  concurrency: Number.parseInt(process.env.NEXO_EMBEDDING_CONCURRENCY ?? "4", 10) || 4,
+  concurrency: Number.parseInt(process.env.NEXO_EMBEDDING_CONCURRENCY ?? "1", 10) || 1,
   maxRetries: 3,
   retryDelayMs: 1000,
 };
